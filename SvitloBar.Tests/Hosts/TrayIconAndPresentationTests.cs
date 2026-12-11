@@ -1,3 +1,6 @@
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Threading;
 using SvitloBar.Core.Models;
 using SvitloBar.Core.Scheduling;
 using SvitloBar.Hosts;
@@ -147,5 +150,66 @@ public sealed class TrayIconAndPresentationTests
         Assert.Contains("(офлайн)", presentation.TooltipText);
         Assert.Contains("19:00", presentation.TooltipText);
         Assert.True(presentation.TooltipText.Length <= TrayIconHost.MaxTooltipLength);
+    }
+
+    [Fact]
+    public void TrayIconHost_BuildWpfContextMenu_CreatesLocalizedFluentMenuWithIconsAndEvents()
+    {
+        Exception? threadError = null;
+
+        var staThread = new Thread(() =>
+        {
+            try
+            {
+                using var host = new TrayIconHost();
+                bool flyoutRaised = false;
+                bool refreshRaised = false;
+                bool settingsRaised = false;
+                bool exitRaised = false;
+
+                host.FlyoutRequested += (_, _) => flyoutRaised = true;
+                host.RefreshRequested += (_, _) => refreshRaised = true;
+                host.SettingsRequested += (_, _) => settingsRaised = true;
+                host.ExitRequested += (_, _) => exitRaised = true;
+
+                ContextMenu menu = host.BuildWpfContextMenu();
+
+                Assert.Equal(PlacementMode.MousePoint, menu.Placement);
+                Assert.False(menu.StaysOpen);
+                Assert.Equal(5, menu.Items.Count);
+                Assert.IsType<Separator>(menu.Items[3]);
+
+                var menuItems = menu.Items.OfType<MenuItem>().ToArray();
+                Assert.Equal(4, menuItems.Length);
+                Assert.Equal(UiStrings.MenuOpen, menuItems[0].Header);
+                Assert.Equal(UiStrings.MenuRefreshNow, menuItems[1].Header);
+                Assert.Equal(UiStrings.MenuSettings, menuItems[2].Header);
+                Assert.Equal(UiStrings.MenuExit, menuItems[3].Header);
+                Assert.All(menuItems, item => Assert.IsType<TextBlock>(item.Icon));
+
+                menuItems[0].RaiseEvent(new System.Windows.RoutedEventArgs(MenuItem.ClickEvent));
+                menuItems[1].RaiseEvent(new System.Windows.RoutedEventArgs(MenuItem.ClickEvent));
+                menuItems[2].RaiseEvent(new System.Windows.RoutedEventArgs(MenuItem.ClickEvent));
+                menuItems[3].RaiseEvent(new System.Windows.RoutedEventArgs(MenuItem.ClickEvent));
+
+                Assert.True(flyoutRaised);
+                Assert.True(refreshRaised);
+                Assert.True(settingsRaised);
+                Assert.True(exitRaised);
+            }
+            catch (Exception ex)
+            {
+                threadError = ex;
+            }
+            finally
+            {
+                Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }
+        });
+
+        staThread.SetApartmentState(ApartmentState.STA);
+        staThread.Start();
+        Assert.True(staThread.Join(TimeSpan.FromSeconds(5)), "STA WPF ContextMenu test timed out.");
+        Assert.Null(threadError);
     }
 }

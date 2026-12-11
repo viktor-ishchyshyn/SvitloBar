@@ -11,7 +11,12 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>SvitloBar</RootNamespace>
     <AssemblyName>SvitloBar</AssemblyName>
+    <ApplicationIcon>Resources\Icons\SvitloBar.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Resources\Icons\SvitloBar.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- Prevent WinForms/System.Drawing global usings from colliding with WPF types. -->

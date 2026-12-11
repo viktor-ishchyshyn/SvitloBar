@@ -7,12 +7,14 @@ using SvitloBar.Core.Scheduling;
 using SvitloBar.Core.Storage;
 using SvitloBar.Hosts;
 using SvitloBar.Services;
+using SvitloBar.UI;
+using SvitloBar.UI.ViewModels;
 
 namespace SvitloBar;
 
 /// <summary>
 /// Application entry point with single-instance protection, explicit background shutdown,
-/// and composition root wiring Core, Services, and Stage 1 TrayIconHost.
+/// and composition root wiring Core, Services, Stage 1 TrayIconHost, and the Windows 11 Acrylic Flyout.
 /// </summary>
 public partial class App : Application
 {
@@ -22,6 +24,8 @@ public partial class App : Application
     private bool _ownsMutex;
     private HttpClient? _httpClient;
     private AppCoordinator? _coordinator;
+    private FlyoutViewModel? _flyoutViewModel;
+    private FlyoutWindow? _flyoutWindow;
 
     /// <summary>
     /// Exposes the active application coordinator for UI windows added in subsequent phases.
@@ -72,25 +76,38 @@ public partial class App : Application
             calculator,
             autostartService,
             trayHost,
-            uiDispatcher: action =>
-            {
-                if (Dispatcher.CheckAccess())
-                {
-                    action();
-                }
-                else
-                {
-                    _ = Dispatcher.InvokeAsync(action);
-                }
-            });
+            uiDispatcher: InvokeOnUiThread);
 
-        _coordinator.ExitRequested += (_, _) => _ = Dispatcher.InvokeAsync(() => Shutdown(0));
+        _flyoutViewModel = new FlyoutViewModel(
+            refreshAction: () => _coordinator is { } coordinator ? coordinator.RefreshNowAsync() : Task.CompletedTask,
+            persistUiPreferences: (pinned, expanded) => _coordinator?.UpdateUiPreferences(pinned, expanded));
+
+        _flyoutViewModel.SettingsRequested += OnSettingsOpenRequested;
+
+        _coordinator.StateChanged += (_, _) => SyncFlyoutState();
+        _coordinator.FlyoutToggleRequested += (_, _) => InvokeOnUiThread(ToggleFlyoutWindow);
+        _coordinator.SettingsOpenRequested += OnSettingsOpenRequested;
+        _coordinator.ExitRequested += (_, _) => InvokeOnUiThread(() => Shutdown(0));
+
         _coordinator.Start();
+        SyncFlyoutState();
     }
 
     /// <inheritdoc />
     protected override void OnExit(ExitEventArgs e)
     {
+        if (_flyoutWindow is not null)
+        {
+            _flyoutWindow.ForceClose();
+            _flyoutWindow = null;
+        }
+
+        if (_flyoutViewModel is not null)
+        {
+            _flyoutViewModel.SettingsRequested -= OnSettingsOpenRequested;
+            _flyoutViewModel = null;
+        }
+
         _coordinator?.Dispose();
         _coordinator = null;
 
@@ -109,5 +126,60 @@ public partial class App : Application
         }
 
         base.OnExit(e);
+    }
+
+    private void SyncFlyoutState()
+    {
+        if (_coordinator is null || _flyoutViewModel is null)
+        {
+            return;
+        }
+
+        InvokeOnUiThread(() =>
+        {
+            if (_coordinator is null || _flyoutViewModel is null)
+            {
+                return;
+            }
+
+            _flyoutViewModel.UpdateState(
+                _coordinator.CurrentSnapshots,
+                _coordinator.CurrentSettings,
+                _coordinator.IsOffline,
+                _coordinator.LastUpdatedUtc);
+        });
+    }
+
+    private void ToggleFlyoutWindow()
+    {
+        if (_flyoutViewModel is null)
+        {
+            return;
+        }
+
+        _flyoutWindow ??= new FlyoutWindow(_flyoutViewModel);
+        _flyoutWindow.ToggleVisibility();
+    }
+
+    private void OnSettingsOpenRequested(object? sender, EventArgs e)
+    {
+        // Phase 4 will open SettingsWindow here.
+    }
+
+    private void InvokeOnUiThread(Action action)
+    {
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+        {
+            return;
+        }
+
+        if (Dispatcher.CheckAccess())
+        {
+            action();
+        }
+        else
+        {
+            _ = Dispatcher.InvokeAsync(action);
+        }
     }
 }

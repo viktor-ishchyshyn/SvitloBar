@@ -230,9 +230,17 @@ public sealed class FeedPollingService : IAsyncDisposable, IDisposable
             currentETag = CurrentETag;
         }
 
-        FeedFetchResult fetchResult = await _feedClient
-            .FetchAsync(currentETag, cancellationToken)
-            .ConfigureAwait(false);
+        FeedFetchResult fetchResult;
+        try
+        {
+            fetchResult = await _feedClient
+                .FetchAsync(currentETag, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            fetchResult = FeedFetchResult.Failed(_clock.UtcNow, ex.Message);
+        }
 
         FeedRefreshOutcome outcome;
 
@@ -255,7 +263,15 @@ public sealed class FeedPollingService : IAsyncDisposable, IDisposable
                 break;
         }
 
-        FeedUpdated?.Invoke(this, outcome);
+        try
+        {
+            FeedUpdated?.Invoke(this, outcome);
+        }
+        catch
+        {
+            // Prevent subscriber failures from faulting the refresh task or halting the polling loop.
+        }
+
         return outcome;
     }
 

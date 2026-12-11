@@ -121,4 +121,85 @@
   <data name="NextEventUnknown" xml:space="preserve">
     <value>Оновлення</value>
   </data>
+  <data name="FlyoutRefreshTooltip" xml:space="preserve">
+    <value>Оновити графік</value>
+  </data>
+  <data name="FlyoutPinTooltip" xml:space="preserve">
+    <value>Закріпити вікно</value>
+  </data>
+  <data name="FlyoutUnpinTooltip" xml:space="preserve">
+    <value>Відкріпити вікно</value>
+  </data>
+  <data name="FlyoutSettingsTooltip" xml:space="preserve">
+    <value>Налаштування</value>
+  </data>
+  <data name="FlyoutUpdatedAtFormat" xml:space="preserve">
+    <value>Оновлено о {0}</value>
+  </data>
+  <data name="FlyoutUpdatedOfflineFormat" xml:space="preserve">
+    <value>Офлайн · {0}</value>
+  </data>
+  <data name="FlyoutNoUpdateYet" xml:space="preserve">
+    <value>Очікування даних...</value>
+  </data>
+  <data name="FlyoutTodayLabel" xml:space="preserve">
+    <value>Сьогодні</value>
+  </data>
+  <data name="FlyoutTomorrowLabel" xml:space="preserve">
+    <value>Завтра</value>
+  </data>
+  <data name="FlyoutCountdownInFormat" xml:space="preserve">
+    <value>Через {0}</value>
+  </data>
+  <data name="FlyoutNextEventPrefixFormat" xml:space="preserve">
+    <value>{0} о {1}</value>
+  </data>
+  <data name="FlyoutNoChangesToday" xml:space="preserve">
+    <value>Без відключень сьогодні</value>
+  </data>
+  <data name="FlyoutEmergencyBanner" xml:space="preserve">
+    <value>У регіоні діють екстрені відключення — графіки можуть не діяти</value>
+  </data>
+  <data name="FlyoutStaleBanner" xml:space="preserve">
+    <value>Графік застарів або відсутній</value>
+  </data>
+  <data name="FlyoutOtherLocationsFormat" xml:space="preserve">
+    <value>Інші локації ({0})</value>
+  </data>
+  <data name="FlyoutReturnToPrimaryLabel" xml:space="preserve">
+    <value>Основна</value>
+  </data>
+  <data name="FlyoutReturnToPrimaryTooltip" xml:space="preserve">
+    <value>Повернутися до основної локації</value>
+  </data>
+  <data name="FlyoutGroupBadgeFormat" xml:space="preserve">
+    <value>Черга {0}</value>
+  </data>
+  <data name="SlotStatusPowerOn" xml:space="preserve">
+    <value>Світло є</value>
+  </data>
+  <data name="SlotStatusOutage" xml:space="preserve">
+    <value>Планове відключення</value>
+  </data>
+  <data name="SlotStatusPossible" xml:space="preserve">
+    <value>Можливе світло</value>
+  </data>
+  <data name="SlotStatusUnknown" xml:space="preserve">
+    <value>Немає даних</value>
+  </data>
+  <data name="TimelineTooltipFormat" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="CompactNextEventFormat" xml:space="preserve">
+    <value>{0} о {1}</value>
+  </data>
+  <data name="CompactNoOutagesShort" xml:space="preserve">
+    <value>Без відключень</value>
+  </data>
+  <data name="CompactEmergencyShort" xml:space="preserve">
+    <value>Аварійно</value>
+  </data>
+  <data name="CompactNoDataShort" xml:space="preserve">
+    <value>Немає даних</value>
+  </data>
 </root>

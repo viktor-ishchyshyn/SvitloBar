@@ -82,6 +82,11 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
     public bool IsOffline => _pollingService.IsOffline;
 
     /// <summary>
+    /// UTC timestamp of the most recent valid feed fetch or cache verification, if available.
+    /// </summary>
+    public DateTimeOffset? LastUpdatedUtc => _pollingService.CurrentFeed?.FetchedAtUtc ?? _pollingService.LastCheckedUtc;
+
+    /// <summary>
     /// Initializes a new <see cref="AppCoordinator"/>.
     /// </summary>
     public AppCoordinator(
@@ -193,6 +198,27 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
     }
 
     /// <summary>
+    /// Persists lightweight flyout UI state preferences (Pin and secondary cards expansion)
+    /// without altering autostart registration or re-running full schedule evaluation.
+    /// </summary>
+    /// <param name="flyoutPinned">Whether the flyout stays open across focus loss.</param>
+    /// <param name="secondaryCardsExpanded">Whether secondary compact cards are expanded.</param>
+    public void UpdateUiPreferences(bool flyoutPinned, bool secondaryCardsExpanded)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (CurrentSettings.FlyoutPinned == flyoutPinned &&
+            CurrentSettings.SecondaryCardsExpanded == secondaryCardsExpanded)
+        {
+            return;
+        }
+
+        CurrentSettings.FlyoutPinned = flyoutPinned;
+        CurrentSettings.SecondaryCardsExpanded = secondaryCardsExpanded;
+        _settingsStore.Save(CurrentSettings);
+    }
+
+    /// <summary>
     /// Re-evaluates all location snapshots against the current clock and updates the active <see cref="IStatusHost"/>.
     /// </summary>
     public void RefreshEvaluationAndHost()
@@ -225,22 +251,22 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
         CurrentSnapshots = snapshots;
         PrimarySnapshot = primarySnapshot;
 
-        if (primarySnapshot is not null)
-        {
-            var presentation = StatusPresentationBuilder.Build(
+        HostStatusPresentation? presentation = primarySnapshot is not null
+            ? StatusPresentationBuilder.Build(
                 primarySnapshot,
                 _pollingService.IsOffline,
-                feed?.FetchedAtUtc ?? _pollingService.LastCheckedUtc);
+                feed?.FetchedAtUtc ?? _pollingService.LastCheckedUtc)
+            : null;
 
-            _uiDispatcher(() =>
+        DispatchToUiSafely(() =>
+        {
+            if (presentation is not null)
             {
-                if (!_disposed)
-                {
-                    _statusHost.UpdateStatus(presentation);
-                    StateChanged?.Invoke(this, EventArgs.Empty);
-                }
-            });
-        }
+                _statusHost.UpdateStatus(presentation);
+            }
+
+            StateChanged?.Invoke(this, EventArgs.Empty);
+        });
     }
 
     private async Task RunLocalTickLoopAsync(CancellationToken cancellationToken)
@@ -250,7 +276,14 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
             using var timer = new PeriodicTimer(_localTickInterval);
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
             {
-                RefreshEvaluationAndHost();
+                try
+                {
+                    RefreshEvaluationAndHost();
+                }
+                catch
+                {
+                    // Keep the local countdown timer resilient across transient host/UI errors.
+                }
             }
         }
         catch (OperationCanceledException)
@@ -261,17 +294,41 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
 
     private void OnFeedUpdated(object? sender, FeedRefreshOutcome outcome)
     {
-        RefreshEvaluationAndHost();
+        try
+        {
+            RefreshEvaluationAndHost();
+        }
+        catch
+        {
+            // Keep polling notifications resilient if UI is shutting down.
+        }
 
         if (outcome.Changes.Count > 0)
+        {
+            DispatchToUiSafely(() => ScheduleChangesDetected?.Invoke(this, outcome.Changes));
+        }
+    }
+
+    private void DispatchToUiSafely(Action action)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
         {
             _uiDispatcher(() =>
             {
                 if (!_disposed)
                 {
-                    ScheduleChangesDetected?.Invoke(this, outcome.Changes);
+                    action();
                 }
             });
+        }
+        catch
+        {
+            // Ignore dispatch errors if the UI dispatcher is shutting down.
         }
     }
 

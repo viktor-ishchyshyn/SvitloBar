@@ -101,6 +101,15 @@ public sealed class FeedClientTests
 
         var resEmpty = await client3.FetchAsync();
         Assert.Equal(FeedFetchStatus.Failed, resEmpty.Status);
+
+        using var unexpectedErrorHandler = new StubHttpMessageHandler((_, _) =>
+            throw new System.IO.IOException("Socket closed unexpectedly"));
+        using var http4 = new HttpClient(unexpectedErrorHandler);
+        var client4 = new FeedClient(http4, clock: new FakeClock(FixedUtc));
+
+        var resUnexpected = await client4.FetchAsync();
+        Assert.Equal(FeedFetchStatus.Failed, resUnexpected.Status);
+        Assert.Contains("Socket closed unexpectedly", resUnexpected.ErrorMessage);
     }
 
     [Fact]

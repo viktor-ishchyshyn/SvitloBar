@@ -108,5 +108,9 @@ public sealed class FeedClient : IFeedClient
         {
             return FeedFetchResult.Failed(_clock.UtcNow, ex.Message);
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return FeedFetchResult.Failed(_clock.UtcNow, ex.Message);
+        }
     }
 }
