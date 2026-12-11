@@ -9,6 +9,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
     <RootNamespace>SvitloBar</RootNamespace>
     <AssemblyName>SvitloBar</AssemblyName>
     <ApplicationIcon>Resources\Icons\SvitloBar.ico</ApplicationIcon>

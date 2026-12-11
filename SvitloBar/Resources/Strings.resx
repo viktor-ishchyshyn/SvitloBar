@@ -365,7 +365,19 @@
     <value>Іконка в системному треї</value>
   </data>
   <data name="SettingsTaskbarModeWidgetSoon" xml:space="preserve">
-    <value>Віджет на панелі завдань (скоро)</value>
+    <value>Віджет на панелі завдань (експериментально)</value>
+  </data>
+  <data name="SettingsTaskbarModeHint" xml:space="preserve">
+    <value>Windows 11 не має офіційного API для сторонніх віджетів на панелі завдань — для максимальної стабільності рекомендуємо іконку в треї.</value>
+  </data>
+  <data name="WidgetStatusNoOutages" xml:space="preserve">
+    <value>Без відкл.</value>
+  </data>
+  <data name="WidgetStatusOffline" xml:space="preserve">
+    <value>Офлайн</value>
+  </data>
+  <data name="WidgetStatusNoData" xml:space="preserve">
+    <value>Немає даних</value>
   </data>
   <data name="SettingsUnsavedTitle" xml:space="preserve">
     <value>Зберегти зміни перед закриттям?</value>

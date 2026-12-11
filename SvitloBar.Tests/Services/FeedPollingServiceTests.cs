@@ -55,6 +55,12 @@ public sealed class FeedPollingServiceTests : IDisposable
     }
 
     [Fact]
+    public void DefaultPollInterval_IsFiveMinutes()
+    {
+        Assert.Equal(TimeSpan.FromMinutes(5), FeedPollingService.DefaultPollInterval);
+    }
+
+    [Fact]
     public async Task RefreshNowAsync_UpdatedNotModifiedAndOfflineFallback_HandlesFullLifecycle()
     {
         var dec11 = new DateOnly(2026, 12, 11);

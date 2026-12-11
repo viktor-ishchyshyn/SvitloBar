@@ -145,6 +145,8 @@ public sealed class SettingsViewModelTests
         Assert.True(vm.NotifyOnlyPrimaryLocation);
         Assert.True(vm.IsNotifyPrimaryOnly);
         Assert.False(vm.IsNotifyAllLocations);
+        Assert.True(vm.IsTrayIconHostMode);
+        Assert.False(vm.IsTaskbarWidgetHostMode);
         Assert.Equal(UiStrings.SettingsScheduleChangeHintPrimary, vm.ScheduleChangeHintText);
         Assert.Equal("15", vm.OutageWarningMinutesText);
         Assert.False(vm.HasCustomSound);
@@ -179,6 +181,9 @@ public sealed class SettingsViewModelTests
         vm.OutageWarningMinutesText = "45";
         vm.ScheduleChangeAlertsEnabled = false;
         vm.AutostartEnabled = false;
+        vm.IsTaskbarWidgetHostMode = true;
+        Assert.Equal(StatusHostMode.TaskbarWidget, vm.HostMode);
+        Assert.False(vm.IsTrayIconHostMode);
 
         vm.BrowseSoundCommand.Execute(null);
         Assert.True(vm.HasCustomSound);
@@ -205,6 +210,7 @@ public sealed class SettingsViewModelTests
         Assert.False(saved.SoundAlertsEnabled);
         Assert.Null(saved.CustomSoundPath);
         Assert.False(saved.AutostartEnabled);
+        Assert.Equal(StatusHostMode.TaskbarWidget, saved.HostMode);
     }
 
     [Fact]

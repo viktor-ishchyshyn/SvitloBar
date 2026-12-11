@@ -34,6 +34,8 @@ public partial class TimelineBarControl : UserControl
         new PropertyMetadata(false));
 
     private readonly List<(int Hour, Rectangle Tick, TextBlock Label)> _scaleElements = [];
+    private Size _lastFullClipSize;
+    private Size _lastCompactClipSize;
 
     /// <summary>Gets or sets the timeline ViewModel bound to this control.</summary>
     public TimelineBarViewModel? Timeline
@@ -161,10 +163,14 @@ public partial class TimelineBarControl : UserControl
     {
         if (CompactBarSurface.ActualWidth > 0 && CompactBarSurface.ActualHeight > 0)
         {
-            CompactBarSurface.Clip = new RectangleGeometry(
-                new Rect(0, 0, CompactBarSurface.ActualWidth, CompactBarSurface.ActualHeight),
-                radiusX: 2,
-                radiusY: 2);
+            var size = new Size(CompactBarSurface.ActualWidth, CompactBarSurface.ActualHeight);
+            if (size != _lastCompactClipSize)
+            {
+                _lastCompactClipSize = size;
+                var clip = new RectangleGeometry(new Rect(0, 0, size.Width, size.Height), radiusX: 2, radiusY: 2);
+                clip.Freeze();
+                CompactBarSurface.Clip = clip;
+            }
         }
 
         UpdateMarkerPosition();
@@ -174,10 +180,14 @@ public partial class TimelineBarControl : UserControl
     {
         if (FullBarSurface.ActualWidth > 0 && FullBarSurface.ActualHeight > 0)
         {
-            FullBarSurface.Clip = new RectangleGeometry(
-                new Rect(0, 0, FullBarSurface.ActualWidth, FullBarSurface.ActualHeight),
-                radiusX: 5,
-                radiusY: 5);
+            var size = new Size(FullBarSurface.ActualWidth, FullBarSurface.ActualHeight);
+            if (size != _lastFullClipSize)
+            {
+                _lastFullClipSize = size;
+                var clip = new RectangleGeometry(new Rect(0, 0, size.Width, size.Height), radiusX: 5, radiusY: 5);
+                clip.Freeze();
+                FullBarSurface.Clip = clip;
+            }
         }
     }
 

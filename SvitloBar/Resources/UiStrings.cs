@@ -324,8 +324,20 @@ public static class UiStrings
     /// <summary>Option label for Stage 1 system tray icon mode.</summary>
     public static string SettingsTaskbarModeTrayOnly => Get(nameof(SettingsTaskbarModeTrayOnly));
 
-    /// <summary>Placeholder label for Stage 2 taskbar widget mode arriving in Phase 5.</summary>
+    /// <summary>Option label for experimental Stage 2 taskbar widget mode.</summary>
     public static string SettingsTaskbarModeWidgetSoon => Get(nameof(SettingsTaskbarModeWidgetSoon));
+
+    /// <summary>Advisory note displayed below the taskbar presentation mode selector.</summary>
+    public static string SettingsTaskbarModeHint => Get(nameof(SettingsTaskbarModeHint));
+
+    /// <summary>Compact widget label when no outages are scheduled today.</summary>
+    public static string WidgetStatusNoOutages => Get(nameof(WidgetStatusNoOutages));
+
+    /// <summary>Compact widget label when feed data is offline.</summary>
+    public static string WidgetStatusOffline => Get(nameof(WidgetStatusOffline));
+
+    /// <summary>Compact widget label when no schedule data is available.</summary>
+    public static string WidgetStatusNoData => Get(nameof(WidgetStatusNoData));
 
     /// <summary>Primary button text to save Settings.</summary>
     public static string SettingsSaveButton => Get(nameof(SettingsSaveButton));

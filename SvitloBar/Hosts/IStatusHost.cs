@@ -45,3 +45,35 @@ public interface IStatusHost : IDisposable
     /// <returns>Anchor rectangle above or near the host control.</returns>
     Rect GetAnchorBounds();
 }
+
+/// <summary>
+/// Optional extension implemented by hosts that support opening and dismissing the flyout on hover
+/// (e.g., <see cref="TaskbarWidgetHost"/> and <see cref="StatusHostManager"/>).
+/// </summary>
+public interface IHoverStatusHost : IStatusHost
+{
+    /// <summary>
+    /// Raised immediately when the pointer enters the taskbar widget (cancels any in-flight flyout hover close).
+    /// </summary>
+    event EventHandler? FlyoutHoverEntered;
+
+    /// <summary>
+    /// Raised after the cursor hovers over the taskbar widget past the open delay threshold.
+    /// </summary>
+    event EventHandler? FlyoutHoverOpenRequested;
+
+    /// <summary>
+    /// Raised when the cursor leaves the taskbar widget so a hover-opened flyout can begin its close grace period.
+    /// </summary>
+    event EventHandler? FlyoutHoverLeaveRequested;
+
+    /// <summary>
+    /// Raised when the host requires the flyout to hide immediately (e.g., before opening a right-click context menu).
+    /// </summary>
+    event EventHandler? FlyoutDismissRequested;
+
+    /// <summary>
+    /// Returns <c>true</c> if the mouse cursor currently lies within the host widget's screen bounds.
+    /// </summary>
+    bool IsCursorOverHost();
+}

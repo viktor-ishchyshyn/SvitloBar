@@ -222,5 +222,6 @@ public partial class SettingsWindow : Window
         _viewModel.CloseRequested -= OnCloseRequested;
         PreviewKeyDown -= OnSettingsPreviewKeyDown;
         Closed -= OnSettingsClosed;
+        DataContext = null;
     }
 }

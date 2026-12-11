@@ -184,6 +184,7 @@ public sealed class SettingsViewModel : ObservableObject
     private bool _soundAlertsEnabled;
     private string? _customSoundPath;
     private bool _autostartEnabled;
+    private StatusHostMode _hostMode = StatusHostMode.TrayIcon;
 
     /// <summary>
     /// Raised when the Settings window should close (after saving or canceling).
@@ -458,6 +459,48 @@ public sealed class SettingsViewModel : ObservableObject
         }
     }
 
+    /// <summary>Selected taskbar presentation host mode (system tray icon or Windows 11 taskbar widget).</summary>
+    public StatusHostMode HostMode
+    {
+        get => _hostMode;
+        set
+        {
+            StatusHostMode normalized = Enum.IsDefined(value) ? value : StatusHostMode.TrayIcon;
+            if (SetProperty(ref _hostMode, normalized))
+            {
+                OnPropertyChanged(nameof(IsTrayIconHostMode));
+                OnPropertyChanged(nameof(IsTaskbarWidgetHostMode));
+                NotifyDirtyStateChanged();
+            }
+        }
+    }
+
+    /// <summary>RadioButton binding helper for Stage 1 system tray icon mode.</summary>
+    public bool IsTrayIconHostMode
+    {
+        get => HostMode == StatusHostMode.TrayIcon;
+        set
+        {
+            if (value)
+            {
+                HostMode = StatusHostMode.TrayIcon;
+            }
+        }
+    }
+
+    /// <summary>RadioButton binding helper for Stage 2 Windows 11 taskbar widget mode.</summary>
+    public bool IsTaskbarWidgetHostMode
+    {
+        get => HostMode == StatusHostMode.TaskbarWidget;
+        set
+        {
+            if (value)
+            {
+                HostMode = StatusHostMode.TaskbarWidget;
+            }
+        }
+    }
+
     /// <summary>Adds a new profile or saves edits to the currently edited profile.</summary>
     public RelayCommand AddOrUpdateProfileCommand { get; }
 
@@ -630,7 +673,7 @@ public sealed class SettingsViewModel : ObservableObject
             CustomSoundPath = CustomSoundPath,
             AutostartEnabled = AutostartEnabled,
             FirstRunCompleted = true,
-            HostMode = _baselineSettings.HostMode,
+            HostMode = HostMode,
             WidgetHoverOpensFlyout = _baselineSettings.WidgetHoverOpensFlyout
         };
 
@@ -652,6 +695,7 @@ public sealed class SettingsViewModel : ObservableObject
             SoundAlertsEnabled = _baselineSettings.SoundAlertsEnabled;
             CustomSoundPath = _baselineSettings.CustomSoundPath;
             AutostartEnabled = _baselineSettings.AutostartEnabled;
+            HostMode = _baselineSettings.HostMode;
 
             PopulateRegionOptions(feed, _baselineSettings.Profiles);
 
@@ -1099,7 +1143,8 @@ public sealed class SettingsViewModel : ObservableObject
             current.NotifyOnlyPrimaryLocation != _baselineSettings.NotifyOnlyPrimaryLocation ||
             current.SoundAlertsEnabled != _baselineSettings.SoundAlertsEnabled ||
             !string.Equals(current.CustomSoundPath, _baselineSettings.CustomSoundPath, StringComparison.OrdinalIgnoreCase) ||
-            current.AutostartEnabled != _baselineSettings.AutostartEnabled)
+            current.AutostartEnabled != _baselineSettings.AutostartEnabled ||
+            current.HostMode != _baselineSettings.HostMode)
         {
             return true;
         }

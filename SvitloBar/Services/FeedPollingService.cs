@@ -6,15 +6,15 @@ using SvitloBar.Core.Storage;
 namespace SvitloBar.Services;
 
 /// <summary>
-/// Manages periodic 10-minute background polling, coalesced manual refreshes, atomic cache persistence,
+/// Manages periodic 5-minute background polling, coalesced manual refreshes, atomic cache persistence,
 /// offline fallback, and watched-profile diff detection.
 /// </summary>
 public sealed class FeedPollingService : IAsyncDisposable, IDisposable
 {
     /// <summary>
-    /// Default background refresh interval (10 minutes per <c>SPEC.md</c>).
+    /// Default background refresh interval (5 minutes).
     /// </summary>
-    public static readonly TimeSpan DefaultPollInterval = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan DefaultPollInterval = TimeSpan.FromMinutes(5);
 
     private readonly IFeedClient _feedClient;
     private readonly FeedCacheStore _cacheStore;

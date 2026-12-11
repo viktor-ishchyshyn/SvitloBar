@@ -14,7 +14,8 @@ namespace SvitloBar;
 
 /// <summary>
 /// Application entry point with single-instance protection, explicit background shutdown,
-/// and composition root wiring Core, Services (including Toast &amp; sound alerts), Stage 1 TrayIconHost,
+/// lazy flyout state synchronization, idle memory trimming, and composition root wiring Core,
+/// Services (Toast &amp; sound alerts), Stage 1/2 hosts (<see cref="StatusHostManager"/>),
 /// the Windows 11 Acrylic Flyout, and the Settings window.
 /// </summary>
 public partial class App : Application
@@ -28,13 +29,15 @@ public partial class App : Application
     private SoundService? _soundService;
     private OutageAlertScheduler? _alertScheduler;
     private AppCoordinator? _coordinator;
+    private MemoryTrimmer? _memoryTrimmer;
     private FlyoutViewModel? _flyoutViewModel;
     private FlyoutWindow? _flyoutWindow;
     private SettingsViewModel? _settingsViewModel;
     private SettingsWindow? _settingsWindow;
+    private bool _flyoutStateDirty = true;
 
     /// <summary>
-    /// Exposes the active application coordinator for UI windows added in subsequent phases.
+    /// Exposes the active application coordinator for UI windows.
     /// </summary>
     internal AppCoordinator? Coordinator => _coordinator;
 
@@ -52,6 +55,8 @@ public partial class App : Application
         }
 
         base.OnStartup(e);
+
+        _memoryTrimmer = new MemoryTrimmer(Dispatcher, IsUiIdle);
 
         var paths = new AppDataPaths();
         var settingsStore = new SettingsStore(paths);
@@ -74,7 +79,7 @@ public partial class App : Application
                 (IReadOnlyList<LocationProfile>?)_coordinator?.CurrentSettings.Profiles ?? Array.Empty<LocationProfile>());
 
         var autostartService = new AutostartService();
-        var trayHost = new TrayIconHost();
+        var hostManager = new StatusHostManager();
 
         _notificationService = new NotificationService(paths);
         _notificationService.Initialize();
@@ -88,7 +93,7 @@ public partial class App : Application
             pollingService,
             calculator,
             autostartService,
-            trayHost,
+            hostManager,
             uiDispatcher: InvokeOnUiThread,
             alertScheduler: _alertScheduler);
 
@@ -98,18 +103,27 @@ public partial class App : Application
 
         _flyoutViewModel.SettingsRequested += OnSettingsOpenRequested;
 
-        _coordinator.StateChanged += (_, _) => SyncFlyoutState();
+        _coordinator.StateChanged += (_, _) => OnCoordinatorStateChanged();
         _coordinator.FlyoutToggleRequested += (_, _) => InvokeOnUiThread(ToggleFlyoutWindow);
+        _coordinator.FlyoutHoverEntered += (_, _) => InvokeOnUiThread(NotifyFlyoutHostHoverEnter);
+        _coordinator.FlyoutHoverOpenRequested += (_, _) => InvokeOnUiThread(ShowFlyoutFromHover);
+        _coordinator.FlyoutHoverLeaveRequested += (_, _) => InvokeOnUiThread(NotifyFlyoutHostHoverLeave);
+        _coordinator.FlyoutDismissRequested += (_, _) => InvokeOnUiThread(DismissFlyoutImmediately);
         _coordinator.SettingsOpenRequested += OnSettingsOpenRequested;
         _coordinator.ExitRequested += (_, _) => InvokeOnUiThread(() => Shutdown(0));
 
         _coordinator.Start();
-        SyncFlyoutState();
+
+        // Compact transient startup allocations (feed JSON parsing, settings bootstrap) once idle.
+        _memoryTrimmer.ScheduleIdleTrim(TimeSpan.FromSeconds(5));
     }
 
     /// <inheritdoc />
     protected override void OnExit(ExitEventArgs e)
     {
+        _memoryTrimmer?.Dispose();
+        _memoryTrimmer = null;
+
         if (_settingsWindow is not null)
         {
             _settingsWindow.ForceClose();
@@ -119,6 +133,7 @@ public partial class App : Application
 
         if (_flyoutWindow is not null)
         {
+            _flyoutWindow.FlyoutHidden -= OnFlyoutHidden;
             _flyoutWindow.ForceClose();
             _flyoutWindow = null;
         }
@@ -159,7 +174,7 @@ public partial class App : Application
         base.OnExit(e);
     }
 
-    private void SyncFlyoutState()
+    private void OnCoordinatorStateChanged()
     {
         if (_coordinator is null || _flyoutViewModel is null)
         {
@@ -173,14 +188,53 @@ public partial class App : Application
                 return;
             }
 
-            _flyoutViewModel.UpdateState(
-                _coordinator.CurrentSnapshots,
-                _coordinator.CurrentSettings,
-                _coordinator.IsOffline,
-                _coordinator.LastUpdatedUtc);
-
             _settingsViewModel?.RefreshAvailableRegions(_coordinator.CurrentFeed);
+
+            // Avoid rebuilding 96+ WPF timeline visuals inside a hidden flyout every 30 seconds;
+            // defer state sync until the flyout is actually visible or about to open.
+            if (_flyoutWindow is { IsVisible: true })
+            {
+                ApplyFlyoutStateNow();
+            }
+            else
+            {
+                _flyoutStateDirty = true;
+            }
         });
+    }
+
+    private void EnsureFlyoutStateSynced()
+    {
+        if (_flyoutStateDirty)
+        {
+            ApplyFlyoutStateNow();
+        }
+    }
+
+    private void ApplyFlyoutStateNow()
+    {
+        if (_coordinator is null || _flyoutViewModel is null)
+        {
+            return;
+        }
+
+        _flyoutViewModel.UpdateState(
+            _coordinator.CurrentSnapshots,
+            _coordinator.CurrentSettings,
+            _coordinator.IsOffline,
+            _coordinator.LastUpdatedUtc);
+        _flyoutStateDirty = false;
+    }
+
+    private FlyoutWindow EnsureFlyoutWindow()
+    {
+        if (_flyoutWindow is null)
+        {
+            _flyoutWindow = new FlyoutWindow(_flyoutViewModel!);
+            _flyoutWindow.FlyoutHidden += OnFlyoutHidden;
+        }
+
+        return _flyoutWindow;
     }
 
     private void ToggleFlyoutWindow()
@@ -190,8 +244,46 @@ public partial class App : Application
             return;
         }
 
-        _flyoutWindow ??= new FlyoutWindow(_flyoutViewModel);
-        _flyoutWindow.ToggleVisibility();
+        _memoryTrimmer?.CancelScheduledTrim();
+        EnsureFlyoutStateSynced();
+
+        FlyoutWindow flyout = EnsureFlyoutWindow();
+        Func<bool>? isCursorOverHost = _coordinator is not null ? _coordinator.IsCursorOverHost : null;
+        flyout.ToggleVisibility(_coordinator?.GetHostAnchorBounds(), isCursorOverHost);
+    }
+
+    private void NotifyFlyoutHostHoverEnter()
+    {
+        _flyoutWindow?.NotifyHostHoverEnter();
+    }
+
+    private void ShowFlyoutFromHover()
+    {
+        if (_flyoutViewModel is null || _coordinator is null)
+        {
+            return;
+        }
+
+        _memoryTrimmer?.CancelScheduledTrim();
+        EnsureFlyoutStateSynced();
+
+        FlyoutWindow flyout = EnsureFlyoutWindow();
+        flyout.ShowFromHover(_coordinator.GetHostAnchorBounds(), _coordinator.IsCursorOverHost);
+    }
+
+    private void NotifyFlyoutHostHoverLeave()
+    {
+        _flyoutWindow?.NotifyHostHoverLeave();
+    }
+
+    private void DismissFlyoutImmediately()
+    {
+        _flyoutWindow?.HideFlyout();
+    }
+
+    private void OnFlyoutHidden(object? sender, EventArgs e)
+    {
+        ScheduleIdleMemoryTrimIfUiHidden();
     }
 
     private void OnNotificationActivated(object? sender, EventArgs e)
@@ -203,8 +295,11 @@ public partial class App : Application
                 return;
             }
 
-            _flyoutWindow ??= new FlyoutWindow(_flyoutViewModel);
-            _flyoutWindow.ShowFlyout();
+            _memoryTrimmer?.CancelScheduledTrim();
+            EnsureFlyoutStateSynced();
+
+            FlyoutWindow flyout = EnsureFlyoutWindow();
+            flyout.ShowFlyout(_coordinator?.GetHostAnchorBounds());
         });
     }
 
@@ -219,6 +314,8 @@ public partial class App : Application
         {
             return;
         }
+
+        _memoryTrimmer?.CancelScheduledTrim();
 
         if (_settingsWindow is not null && _settingsWindow.IsLoaded)
         {
@@ -242,14 +339,34 @@ public partial class App : Application
             browseSoundFileAction: () => SettingsWindow.BrowseForSoundFile(_settingsWindow));
 
         _settingsWindow = new SettingsWindow(_settingsViewModel);
-        _settingsWindow.Closed += (_, _) =>
-        {
-            _settingsWindow = null;
-            _settingsViewModel = null;
-        };
+        _settingsWindow.Closed += OnSettingsWindowClosed;
 
         _settingsWindow.Show();
         _settingsWindow.Activate();
+    }
+
+    private void OnSettingsWindowClosed(object? sender, EventArgs e)
+    {
+        if (_settingsWindow is not null)
+        {
+            _settingsWindow.Closed -= OnSettingsWindowClosed;
+            _settingsWindow = null;
+        }
+
+        _settingsViewModel = null;
+        ScheduleIdleMemoryTrimIfUiHidden();
+    }
+
+    private bool IsUiIdle() =>
+        (_flyoutWindow is null || !_flyoutWindow.IsVisible) &&
+        (_settingsWindow is null || !_settingsWindow.IsVisible);
+
+    private void ScheduleIdleMemoryTrimIfUiHidden()
+    {
+        if (IsUiIdle())
+        {
+            _memoryTrimmer?.ScheduleIdleTrim();
+        }
     }
 
     private void InvokeOnUiThread(Action action)

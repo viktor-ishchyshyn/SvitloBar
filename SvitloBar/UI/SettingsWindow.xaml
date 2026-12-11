@@ -683,7 +683,7 @@
 
                             <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,12" />
 
-                            <!-- Prepared Taskbar Host Presentation Section (Phase 5 switcher hook) -->
+                            <!-- Taskbar Host Presentation Mode Switcher (Stage 1 Tray vs Stage 2 Taskbar Widget) -->
                             <StackPanel>
                                 <TextBlock Text="{loc:Loc SettingsTaskbarModeLabel}"
                                            Foreground="{StaticResource PrimaryTextBrush}"
@@ -693,49 +693,70 @@
 
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="0.9*" />
                                         <ColumnDefinition Width="10" />
-                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="1.25*" />
                                     </Grid.ColumnDefinitions>
 
                                     <RadioButton Grid.Column="0"
                                                  Style="{StaticResource FluentSegmentedRadioButtonStyle}"
                                                  GroupName="TaskbarHostMode"
-                                                 MinHeight="38"
-                                                 Padding="12,8"
-                                                 FontSize="12.5"
+                                                 MinHeight="40"
+                                                 Padding="10,7"
+                                                 FontSize="12"
                                                  FontWeight="SemiBold"
-                                                 IsChecked="True">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="&#xE945;"
+                                                 IsChecked="{Binding IsTrayIconHostMode, Mode=TwoWay}">
+                                        <Grid VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0"
+                                                       Text="&#xE945;"
                                                        FontFamily="{StaticResource IconFontFamily}"
                                                        FontSize="13"
                                                        Margin="0,0,7,0"
                                                        VerticalAlignment="Center" />
-                                            <TextBlock Text="{loc:Loc SettingsTaskbarModeTrayOnly}"
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{loc:Loc SettingsTaskbarModeTrayOnly}"
+                                                       TextWrapping="Wrap"
                                                        VerticalAlignment="Center" />
-                                        </StackPanel>
+                                        </Grid>
                                     </RadioButton>
 
                                     <RadioButton Grid.Column="2"
                                                  Style="{StaticResource FluentSegmentedRadioButtonStyle}"
                                                  GroupName="TaskbarHostMode"
-                                                 MinHeight="38"
-                                                 Padding="12,8"
-                                                 FontSize="12.5"
+                                                 MinHeight="40"
+                                                 Padding="10,7"
+                                                 FontSize="12"
                                                  FontWeight="SemiBold"
-                                                 IsEnabled="False">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="&#xE8A9;"
+                                                 IsChecked="{Binding IsTaskbarWidgetHostMode, Mode=TwoWay}">
+                                        <Grid VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0"
+                                                       Text="&#xE8A9;"
                                                        FontFamily="{StaticResource IconFontFamily}"
                                                        FontSize="13"
                                                        Margin="0,0,7,0"
                                                        VerticalAlignment="Center" />
-                                            <TextBlock Text="{loc:Loc SettingsTaskbarModeWidgetSoon}"
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{loc:Loc SettingsTaskbarModeWidgetSoon}"
+                                                       TextWrapping="Wrap"
                                                        VerticalAlignment="Center" />
-                                        </StackPanel>
+                                        </Grid>
                                     </RadioButton>
                                 </Grid>
+
+                                <TextBlock Text="{loc:Loc SettingsTaskbarModeHint}"
+                                           Foreground="{StaticResource MutedTextBrush}"
+                                           FontFamily="{StaticResource AppFontFamily}"
+                                           FontSize="11.5"
+                                           TextWrapping="Wrap"
+                                           Margin="0,8,0,0" />
                             </StackPanel>
                         </StackPanel>
                     </Border>

@@ -1,3 +1,4 @@
+using System.Windows;
 using SvitloBar.Core.Diff;
 using SvitloBar.Core.Models;
 using SvitloBar.Core.Scheduling;
@@ -28,6 +29,7 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
 
     private readonly CancellationTokenSource _shutdownCts = new();
     private Task? _localTickTask;
+    private HostStatusPresentation? _lastDispatchedPresentation;
     private bool _started;
     private bool _disposed;
 
@@ -45,6 +47,26 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
     /// Raised when the active host requests opening or toggling the flyout window.
     /// </summary>
     public event EventHandler? FlyoutToggleRequested;
+
+    /// <summary>
+    /// Raised when the pointer enters a hover-capable taskbar widget (cancels any pending hover close).
+    /// </summary>
+    public event EventHandler? FlyoutHoverEntered;
+
+    /// <summary>
+    /// Raised when a hover-capable taskbar widget requests opening the flyout after hover delay.
+    /// </summary>
+    public event EventHandler? FlyoutHoverOpenRequested;
+
+    /// <summary>
+    /// Raised when the pointer leaves a hover-capable taskbar widget.
+    /// </summary>
+    public event EventHandler? FlyoutHoverLeaveRequested;
+
+    /// <summary>
+    /// Raised when the host requests immediately hiding the flyout (e.g. before right-click menu).
+    /// </summary>
+    public event EventHandler? FlyoutDismissRequested;
 
     /// <summary>
     /// Raised when the active host requests opening the Settings window.
@@ -152,12 +174,26 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
         _pollingService.InitializeFromCache();
         _pollingService.FeedUpdated += OnFeedUpdated;
 
-        // 3. Initialize host and bind host interaction events.
+        // 3. Initialize host (matching persisted HostMode when managed by StatusHostManager) and bind host events.
         _statusHost.FlyoutRequested += OnHostFlyoutRequested;
         _statusHost.RefreshRequested += OnHostRefreshRequested;
         _statusHost.SettingsRequested += OnHostSettingsRequested;
         _statusHost.ExitRequested += OnHostExitRequested;
-        _statusHost.Initialize();
+        if (_statusHost is IHoverStatusHost hoverHost)
+        {
+            hoverHost.FlyoutHoverEntered += OnHostFlyoutHoverEntered;
+            hoverHost.FlyoutHoverOpenRequested += OnHostFlyoutHoverOpenRequested;
+            hoverHost.FlyoutHoverLeaveRequested += OnHostFlyoutHoverLeaveRequested;
+            hoverHost.FlyoutDismissRequested += OnHostFlyoutDismissRequested;
+        }
+        if (_statusHost is StatusHostManager hostManager)
+        {
+            hostManager.SwitchMode(CurrentSettings.HostMode);
+        }
+        else
+        {
+            _statusHost.Initialize();
+        }
 
         // 4. Compute and render initial state immediately from offline cache (or Unknown if first run).
         RefreshEvaluationAndHost();
@@ -182,7 +218,19 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
     }
 
     /// <summary>
-    /// Persists updated settings, synchronizes Registry autostart, and refreshes evaluated snapshots and host UI.
+    /// Returns screen anchor bounds (in WPF DIPs) of the currently active status host for flyout positioning.
+    /// </summary>
+    public Rect GetHostAnchorBounds() => _statusHost.GetAnchorBounds();
+
+    /// <summary>
+    /// Returns <c>true</c> if the pointer currently lies over a hover-capable active status host.
+    /// </summary>
+    public bool IsCursorOverHost() =>
+        _statusHost is IHoverStatusHost hoverHost && hoverHost.IsCursorOverHost();
+
+    /// <summary>
+    /// Persists updated settings, synchronizes Registry autostart, live-switches the active host if
+    /// <see cref="AppSettings.HostMode"/> changed, and refreshes evaluated snapshots and host UI.
     /// </summary>
     /// <param name="updatedSettings">Updated user settings.</param>
     public void ApplySettings(AppSettings updatedSettings)
@@ -196,6 +244,15 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
         TryApplyAutostart(updatedSettings.AutostartEnabled);
         _settingsStore.Save(updatedSettings);
         CurrentSettings = updatedSettings;
+
+        if (_statusHost is StatusHostManager hostManager)
+        {
+            DispatchToUiSafely(() =>
+            {
+                _lastDispatchedPresentation = null;
+                hostManager.SwitchMode(updatedSettings.HostMode);
+            });
+        }
 
         RefreshEvaluationAndHost();
     }
@@ -272,8 +329,9 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
 
         DispatchToUiSafely(() =>
         {
-            if (presentation is not null)
+            if (presentation is not null && !Equals(_lastDispatchedPresentation, presentation))
             {
+                _lastDispatchedPresentation = presentation;
                 _statusHost.UpdateStatus(presentation);
             }
 
@@ -356,6 +414,26 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
     private void OnHostFlyoutRequested(object? sender, EventArgs e)
     {
         FlyoutToggleRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnHostFlyoutHoverEntered(object? sender, EventArgs e)
+    {
+        FlyoutHoverEntered?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnHostFlyoutHoverOpenRequested(object? sender, EventArgs e)
+    {
+        FlyoutHoverOpenRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnHostFlyoutHoverLeaveRequested(object? sender, EventArgs e)
+    {
+        FlyoutHoverLeaveRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnHostFlyoutDismissRequested(object? sender, EventArgs e)
+    {
+        FlyoutDismissRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnHostRefreshRequested(object? sender, EventArgs e)
@@ -455,5 +533,12 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
         _statusHost.RefreshRequested -= OnHostRefreshRequested;
         _statusHost.SettingsRequested -= OnHostSettingsRequested;
         _statusHost.ExitRequested -= OnHostExitRequested;
+        if (_statusHost is IHoverStatusHost hoverHost)
+        {
+            hoverHost.FlyoutHoverEntered -= OnHostFlyoutHoverEntered;
+            hoverHost.FlyoutHoverOpenRequested -= OnHostFlyoutHoverOpenRequested;
+            hoverHost.FlyoutHoverLeaveRequested -= OnHostFlyoutHoverLeaveRequested;
+            hoverHost.FlyoutDismissRequested -= OnHostFlyoutDismissRequested;
+        }
     }
 }
