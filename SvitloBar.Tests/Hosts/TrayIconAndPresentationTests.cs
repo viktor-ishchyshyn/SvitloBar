@@ -1,0 +1,151 @@
+using SvitloBar.Core.Models;
+using SvitloBar.Core.Scheduling;
+using SvitloBar.Hosts;
+using SvitloBar.Resources;
+using SvitloBar.Services;
+using SvitloBar.Tests.TestHelpers;
+
+namespace SvitloBar.Tests.Hosts;
+
+public sealed class TrayIconAndPresentationTests
+{
+    [Theory]
+    [InlineData(PowerStatus.PowerOn)]
+    [InlineData(PowerStatus.Outage)]
+    [InlineData(PowerStatus.Possible)]
+    [InlineData(PowerStatus.Emergency)]
+    [InlineData(PowerStatus.Unknown)]
+    public void TrayIconRenderer_CreateIcon_ProducesValid32x32IconsForAllStates(PowerStatus status)
+    {
+        using var onlineIcon = TrayIconRenderer.CreateIcon(status, isOffline: false);
+        Assert.Equal(32, onlineIcon.Width);
+        Assert.Equal(32, onlineIcon.Height);
+
+        using var offlineIcon = TrayIconRenderer.CreateIcon(status, isOffline: true);
+        Assert.Equal(32, offlineIcon.Width);
+        Assert.Equal(32, offlineIcon.Height);
+    }
+
+    [Theory]
+    [InlineData(PowerStatus.PowerOn, 74, 222, 128)]   // #4ADE80
+    [InlineData(PowerStatus.Outage, 244, 63, 94)]     // #F43F5E
+    [InlineData(PowerStatus.Possible, 250, 204, 21)]  // #FACC15
+    [InlineData(PowerStatus.Emergency, 251, 146, 60)] // #FB923C
+    [InlineData(PowerStatus.Unknown, 148, 163, 184)]  // #94A3B8
+    public void TrayIconRenderer_RenderBitmap_UsesExactStatusColorOnTransparentBackground(
+        PowerStatus status,
+        byte r,
+        byte g,
+        byte b)
+    {
+        var expectedColor = TrayIconRenderer.GetStatusColor(status);
+        Assert.Equal(r, expectedColor.R);
+        Assert.Equal(g, expectedColor.G);
+        Assert.Equal(b, expectedColor.B);
+
+        using var bitmap = TrayIconRenderer.RenderBitmap(status, isOffline: false);
+
+        // Background corners must remain transparent (no background circle).
+        Assert.Equal(0, bitmap.GetPixel(0, 0).A);
+        Assert.Equal(0, bitmap.GetPixel(31, 0).A);
+        Assert.Equal(0, bitmap.GetPixel(0, 31).A);
+        Assert.Equal(0, bitmap.GetPixel(26, 26).A);
+
+        // Center of the lightning bolt must be filled with the exact status color.
+        var centerPixel = bitmap.GetPixel(16, 16);
+        Assert.Equal(255, centerPixel.A);
+        Assert.Equal(r, centerPixel.R);
+        Assert.Equal(g, centerPixel.G);
+        Assert.Equal(b, centerPixel.B);
+    }
+
+    [Fact]
+    public void TrayIconRenderer_RenderBitmap_OfflineModeDrawsBottomRightBadge()
+    {
+        using var onlineBitmap = TrayIconRenderer.RenderBitmap(PowerStatus.PowerOn, isOffline: false);
+        using var offlineBitmap = TrayIconRenderer.RenderBitmap(PowerStatus.PowerOn, isOffline: true);
+
+        // Bottom-right badge region is transparent when online, opaque when offline.
+        Assert.Equal(0, onlineBitmap.GetPixel(26, 26).A);
+        Assert.Equal(255, offlineBitmap.GetPixel(26, 26).A);
+    }
+
+    [Fact]
+    public void TrayIconRenderer_RepeatedCreationAndDisposal_DoesNotThrowOrLeakHandles()
+    {
+        PowerStatus[] states =
+        [
+            PowerStatus.PowerOn,
+            PowerStatus.Outage,
+            PowerStatus.Possible,
+            PowerStatus.Emergency,
+            PowerStatus.Unknown
+        ];
+
+        for (int i = 0; i < 50; i++)
+        {
+            using var icon = TrayIconRenderer.CreateIcon(states[i % states.Length], isOffline: (i % 2) == 0);
+            Assert.NotEqual(IntPtr.Zero, icon.Handle);
+        }
+    }
+
+    [Fact]
+    public void TrayIconHost_TruncateTooltip_Enforces127CharacterWindowsLimit()
+    {
+        string overlong = new('А', 200);
+        string truncated = TrayIconHost.TruncateTooltip(overlong);
+
+        Assert.Equal(TrayIconHost.MaxTooltipLength, truncated.Length);
+        Assert.EndsWith("…", truncated);
+
+        Assert.Equal(UiStrings.AppName, TrayIconHost.TruncateTooltip("   "));
+    }
+
+    [Fact]
+    public void StatusPresentationBuilder_FormatsUkrainianDurationsAndOfflineTooltip()
+    {
+        Assert.Equal("< 1 хв", StatusPresentationBuilder.FormatDuration(TimeSpan.FromSeconds(25)));
+        Assert.Equal("45 хв", StatusPresentationBuilder.FormatDuration(TimeSpan.FromMinutes(45)));
+        Assert.Equal("2 год", StatusPresentationBuilder.FormatDuration(TimeSpan.FromHours(2)));
+        Assert.Equal("1 год 20 хв", StatusPresentationBuilder.FormatDuration(TimeSpan.FromMinutes(80)));
+
+        var date = new DateOnly(2026, 12, 11);
+        var profile = new LocationProfile
+        {
+            Label = "Дім",
+            RegionId = "lvivska-oblast",
+            GroupId = "1.1",
+            IsPrimary = true
+        };
+
+        var today = TestFeedBuilder.BuildDaySchedule(
+            date,
+            SlotState.PowerOn,
+            (TestFeedBuilder.Slot(19, 0), TestFeedBuilder.Slot(21, 0), SlotState.Outage));
+        var region = new RegionSchedule(
+            "lvivska-oblast",
+            "Львівська область",
+            "Lviv Region",
+            false,
+            new Dictionary<string, GroupSchedule> { ["1.1"] = new("1.1", today, null) },
+            ["1.1"]);
+        var feed = new ScheduleFeed(
+            date,
+            date.AddDays(1),
+            DateTimeOffset.UtcNow,
+            new Dictionary<string, RegionSchedule> { ["lvivska-oblast"] = region });
+
+        var calculator = new ScheduleCalculator();
+        var snapshot = calculator.Evaluate(feed, profile, FakeClock.FromKyivLocal(2026, 12, 11, 17, 40));
+
+        var presentation = StatusPresentationBuilder.Build(snapshot, isOffline: true, feed.FetchedAtUtc);
+
+        Assert.Equal(PowerStatus.PowerOn, presentation.Status);
+        Assert.Equal("Дім — Львівська область (1.1)", presentation.LocationTitle);
+        Assert.Equal("Світло є", presentation.StatusText);
+        Assert.Equal("1 год 20 хв", presentation.ShortCountdownText);
+        Assert.Contains("(офлайн)", presentation.TooltipText);
+        Assert.Contains("19:00", presentation.TooltipText);
+        Assert.True(presentation.TooltipText.Length <= TrayIconHost.MaxTooltipLength);
+    }
+}
