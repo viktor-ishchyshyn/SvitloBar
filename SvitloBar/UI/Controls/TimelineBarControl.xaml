@@ -1,4 +1,4 @@
-<UserControl x:Class="SvitloBar.UI.Controls.TimelineBarControl"
+﻿<UserControl x:Class="SvitloBar.UI.Controls.TimelineBarControl"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Name="RootControl"
@@ -8,7 +8,7 @@
         <StackPanel Visibility="{Binding IsCompact, ElementName=RootControl, Converter={StaticResource InverseBoolToVis}}">
             <!-- Day Title -->
             <TextBlock Text="{Binding Timeline.Title, ElementName=RootControl}"
-                       Foreground="{StaticResource SecondaryTextBrush}"
+                       Foreground="{DynamicResource SecondaryTextBrush}"
                        FontFamily="{StaticResource AppFontFamily}"
                        FontSize="12"
                        FontWeight="Medium"
@@ -22,7 +22,7 @@
                 <Grid x:Name="FullBarSurface"
                       Height="14"
                       VerticalAlignment="Center"
-                      Background="#18000000">
+                      Background="{DynamicResource TimelineTrackBrush}">
                     <ItemsControl ItemsSource="{Binding Timeline.Segments, ElementName=RootControl}"
                                   MouseLeave="OnSegmentsMouseLeave">
                         <ItemsControl.ItemsPanel>
@@ -33,7 +33,7 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border Background="{Binding State, Converter={StaticResource SlotStateToBrush}}"
-                                        BorderBrush="#22000000"
+                                        BorderBrush="{DynamicResource TimelineSegmentBorderBrush}"
                                         BorderThickness="0,0,0.5,0"
                                         Cursor="Hand"
                                         ToolTip="{Binding TooltipText}"
@@ -52,7 +52,7 @@
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding IsHighlighted}" Value="True">
                                                     <Setter Property="Opacity" Value="1.0" />
-                                                    <Setter Property="BorderBrush" Value="#E6FFFFFF" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource TimelineSegmentHoverBorderBrush}" />
                                                     <Setter Property="BorderThickness" Value="0,1.5,0,1.5" />
                                                 </DataTrigger>
                                             </Style.Triggers>
@@ -72,7 +72,7 @@
                             Width="2.5"
                             Height="18"
                             CornerRadius="1.25"
-                            Background="#FFFFFF"
+                            Background="{DynamicResource TimelineMarkerBrush}"
                             Canvas.Top="0">
                         <Border.Effect>
                             <DropShadowEffect Color="#000000"

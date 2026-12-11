@@ -154,6 +154,17 @@ internal sealed class TrayMenuWindow : Window
             ?? new SolidColorBrush(Color.FromRgb(0xF5, 0xF5, 0xF5));
         var secondaryBrush = TryFindAppResource("SecondaryTextBrush") as Brush
             ?? new SolidColorBrush(Color.FromRgb(0xB8, 0xB8, 0xB8));
+        var menuSurfaceBrush = TryFindAppResource("MenuSurfaceBrush") as Brush
+            ?? new SolidColorBrush(Color.FromArgb(0xF5, 0x24, 0x24, 0x24));
+        var menuBorderBrush = TryFindAppResource("MenuBorderBrush") as Brush
+            ?? new SolidColorBrush(Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF));
+        var menuSeparatorBrush = TryFindAppResource("MenuSeparatorBrush") as Brush
+            ?? new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF));
+        var itemHoverBrush = TryFindAppResource("MenuItemHoverBrush") as Brush
+            ?? new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF));
+        var itemPressedBrush = TryFindAppResource("MenuItemPressedBrush") as Brush
+            ?? new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF));
+        var itemStyle = CreateMenuItemButtonStyle(itemHoverBrush, itemPressedBrush);
 
         var stack = new StackPanel
         {
@@ -168,6 +179,7 @@ internal sealed class TrayMenuWindow : Window
             primaryBrush,
             primaryBrush,
             FontWeights.SemiBold,
+            itemStyle,
             _onOpen));
 
         stack.Children.Add(CreateMenuButton(
@@ -178,6 +190,7 @@ internal sealed class TrayMenuWindow : Window
             secondaryBrush,
             primaryBrush,
             FontWeights.Normal,
+            itemStyle,
             _onRefresh));
 
         stack.Children.Add(CreateMenuButton(
@@ -188,13 +201,14 @@ internal sealed class TrayMenuWindow : Window
             secondaryBrush,
             primaryBrush,
             FontWeights.Normal,
+            itemStyle,
             _onSettings));
 
         stack.Children.Add(new Border
         {
             Height = 1,
             Margin = new Thickness(8, 4, 8, 4),
-            Background = new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF))
+            Background = menuSeparatorBrush
         });
 
         stack.Children.Add(CreateMenuButton(
@@ -205,6 +219,7 @@ internal sealed class TrayMenuWindow : Window
             secondaryBrush,
             primaryBrush,
             FontWeights.Normal,
+            itemStyle,
             _onExit));
 
         var surface = new Border
@@ -213,8 +228,8 @@ internal sealed class TrayMenuWindow : Window
             MinWidth = 196,
             Padding = new Thickness(5),
             CornerRadius = new CornerRadius(8),
-            Background = new SolidColorBrush(Color.FromArgb(0xF5, 0x24, 0x24, 0x24)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF)),
+            Background = menuSurfaceBrush,
+            BorderBrush = menuBorderBrush,
             BorderThickness = new Thickness(1),
             Child = stack,
             Effect = new DropShadowEffect
@@ -222,7 +237,7 @@ internal sealed class TrayMenuWindow : Window
                 Color = Colors.Black,
                 BlurRadius = 14,
                 ShadowDepth = 4,
-                Opacity = 0.45
+                Opacity = 0.28
             }
         };
 
@@ -237,6 +252,7 @@ internal sealed class TrayMenuWindow : Window
         Brush iconBrush,
         Brush textBrush,
         FontWeight fontWeight,
+        Style itemStyle,
         Action onClick)
     {
         var row = new Grid();
@@ -277,7 +293,7 @@ internal sealed class TrayMenuWindow : Window
             Margin = new Thickness(0, 1, 0, 1),
             Cursor = Cursors.Hand,
             Focusable = true,
-            Style = CreateMenuItemButtonStyle()
+            Style = itemStyle
         };
 
         button.Click += (_, _) =>
@@ -289,7 +305,7 @@ internal sealed class TrayMenuWindow : Window
         return button;
     }
 
-    private static Style CreateMenuItemButtonStyle()
+    private static Style CreateMenuItemButtonStyle(Brush hoverBrush, Brush pressedBrush)
     {
         var style = new Style(typeof(Button));
         style.Setters.Add(new Setter(BackgroundProperty, Brushes.Transparent));
@@ -308,17 +324,11 @@ internal sealed class TrayMenuWindow : Window
         template.VisualTree = borderFactory;
 
         var hoverTrigger = new Trigger { Property = IsMouseOverProperty, Value = true };
-        hoverTrigger.Setters.Add(new Setter(
-            Border.BackgroundProperty,
-            new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF)),
-            "MenuItemBd"));
+        hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, hoverBrush, "MenuItemBd"));
         template.Triggers.Add(hoverTrigger);
 
         var pressedTrigger = new Trigger { Property = Button.IsPressedProperty, Value = true };
-        pressedTrigger.Setters.Add(new Setter(
-            Border.BackgroundProperty,
-            new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF)),
-            "MenuItemBd"));
+        pressedTrigger.Setters.Add(new Setter(Border.BackgroundProperty, pressedBrush, "MenuItemBd"));
         template.Triggers.Add(pressedTrigger);
 
         style.Setters.Add(new Setter(TemplateProperty, template));

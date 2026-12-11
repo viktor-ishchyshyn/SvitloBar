@@ -1,4 +1,4 @@
-<UserControl x:Class="SvitloBar.UI.Controls.PrimaryLocationCard"
+﻿<UserControl x:Class="SvitloBar.UI.Controls.PrimaryLocationCard"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:SvitloBar.UI.Controls"
@@ -22,7 +22,7 @@
                        Grid.Column="0"
                        Text="{Binding Title}"
                        ToolTip="{Binding Title}"
-                       Foreground="{StaticResource PrimaryTextBrush}"
+                       Foreground="{DynamicResource PrimaryTextBrush}"
                        FontFamily="{StaticResource DisplayFontFamily}"
                        FontSize="15.5"
                        FontWeight="SemiBold"
@@ -115,14 +115,14 @@
 
                 <!-- Subgroup pill badge -->
                 <Border Grid.Column="0"
-                        Background="{StaticResource PillSurfaceBrush}"
-                        BorderBrush="{StaticResource SubtleBorderBrush}"
+                        Background="{DynamicResource PillSurfaceBrush}"
+                        BorderBrush="{DynamicResource SubtleBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="5"
                         Padding="6,1.5"
                         VerticalAlignment="Center">
                     <TextBlock Text="{Binding GroupBadgeText}"
-                               Foreground="{StaticResource SecondaryTextBrush}"
+                               Foreground="{DynamicResource SecondaryTextBrush}"
                                FontFamily="{StaticResource AppFontFamily}"
                                FontSize="11"
                                FontWeight="SemiBold" />
@@ -133,7 +133,7 @@
                            Text="{Binding Subtitle}"
                            ToolTip="{Binding Subtitle}"
                            Visibility="{Binding Subtitle, Converter={StaticResource StringNotEmptyToVis}}"
-                           Foreground="{StaticResource MutedTextBrush}"
+                           Foreground="{DynamicResource MutedTextBrush}"
                            FontFamily="{StaticResource AppFontFamily}"
                            FontSize="11.5"
                            TextTrimming="CharacterEllipsis"
@@ -171,12 +171,12 @@
                         Margin="0,5,0,0">
                 <Ellipse Width="5"
                          Height="5"
-                         Fill="{StaticResource PossibleBrush}"
+                         Fill="{DynamicResource PossibleBrush}"
                          Visibility="{Binding IsOffline, Converter={StaticResource BoolToVis}}"
                          Margin="0,0,4,0"
                          VerticalAlignment="Center" />
                 <TextBlock Text="{Binding LastUpdatedText}"
-                           Foreground="{StaticResource MutedTextBrush}"
+                           Foreground="{DynamicResource MutedTextBrush}"
                            FontFamily="{StaticResource AppFontFamily}"
                            FontSize="10.5"
                            VerticalAlignment="Center" />
@@ -185,8 +185,8 @@
 
         <!-- Emergency Outage Banner (collapsed unless IsEmergency == true) -->
         <Border Visibility="{Binding IsEmergency, Converter={StaticResource BoolToVis}}"
-                Background="{StaticResource EmergencyBannerBrush}"
-                BorderBrush="{StaticResource EmergencyBannerBorderBrush}"
+                Background="{DynamicResource EmergencyBannerBrush}"
+                BorderBrush="{DynamicResource EmergencyBannerBorderBrush}"
                 BorderThickness="1"
                 CornerRadius="8"
                 Padding="10,7"
@@ -200,12 +200,12 @@
                            Text="&#xE7BA;"
                            FontFamily="{StaticResource IconFontFamily}"
                            FontSize="13"
-                           Foreground="{StaticResource EmergencyBrush}"
+                           Foreground="{DynamicResource EmergencyBrush}"
                            VerticalAlignment="Top"
                            Margin="0,1,8,0" />
                 <TextBlock Grid.Column="1"
                            Text="{loc:Loc FlyoutEmergencyBanner}"
-                           Foreground="{StaticResource PrimaryTextBrush}"
+                           Foreground="{DynamicResource PrimaryTextBrush}"
                            FontFamily="{StaticResource AppFontFamily}"
                            FontSize="11.5"
                            TextWrapping="Wrap" />
@@ -214,14 +214,14 @@
 
         <!-- Stale Schedule Notice (collapsed unless stale and not emergency) -->
         <Border Visibility="{Binding ShowStaleNotice, Converter={StaticResource BoolToVis}}"
-                Background="{StaticResource PillSurfaceBrush}"
-                BorderBrush="{StaticResource SubtleBorderBrush}"
+                Background="{DynamicResource PillSurfaceBrush}"
+                BorderBrush="{DynamicResource SubtleBorderBrush}"
                 BorderThickness="1"
                 CornerRadius="8"
                 Padding="10,6"
                 Margin="0,10,0,0">
             <TextBlock Text="{loc:Loc FlyoutStaleBanner}"
-                       Foreground="{StaticResource MutedTextBrush}"
+                       Foreground="{DynamicResource MutedTextBrush}"
                        FontFamily="{StaticResource AppFontFamily}"
                        FontSize="11.5" />
         </Border>
@@ -230,7 +230,7 @@
         <StackPanel HorizontalAlignment="Stretch" Margin="0,15,0,2">
             <TextBlock Text="{Binding HeroNextEventCaption}"
                        Visibility="{Binding HeroNextEventCaption, Converter={StaticResource StringNotEmptyToVis}}"
-                       Foreground="{StaticResource SecondaryTextBrush}"
+                       Foreground="{DynamicResource SecondaryTextBrush}"
                        FontFamily="{StaticResource AppFontFamily}"
                        FontSize="12"
                        HorizontalAlignment="Center"
@@ -238,7 +238,7 @@
                        Margin="0,0,0,3" />
 
             <TextBlock Text="{Binding HeroIntervalText}"
-                       Foreground="{StaticResource PrimaryTextBrush}"
+                       Foreground="{DynamicResource PrimaryTextBrush}"
                        FontFamily="{StaticResource DisplayFontFamily}"
                        FontSize="24"
                        FontWeight="SemiBold"
@@ -247,15 +247,15 @@
                        TextWrapping="Wrap" />
 
             <Border Visibility="{Binding HeroCountdownText, Converter={StaticResource StringNotEmptyToVis}}"
-                    Background="{StaticResource PillSurfaceBrush}"
-                    BorderBrush="{StaticResource SurfaceBorderBrush}"
+                    Background="{DynamicResource PillSurfaceBrush}"
+                    BorderBrush="{DynamicResource SurfaceBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="6"
                     Padding="9,3"
                     HorizontalAlignment="Center"
                     Margin="0,7,0,0">
                 <TextBlock Text="{Binding HeroCountdownText}"
-                           Foreground="{StaticResource PrimaryTextBrush}"
+                           Foreground="{DynamicResource PrimaryTextBrush}"
                            FontFamily="{StaticResource AppFontFamily}"
                            FontSize="12"
                            FontWeight="SemiBold" />
@@ -264,7 +264,7 @@
 
         <!-- Subtle Hairline Divider before Timelines -->
         <Border Height="1"
-                Background="{StaticResource DividerBrush}"
+                Background="{DynamicResource DividerBrush}"
                 Visibility="{Binding HasTodayTimeline, Converter={StaticResource BoolToVis}}"
                 Margin="0,14,0,12" />
 

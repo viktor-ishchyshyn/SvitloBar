@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using SvitloBar.Hosts.Win32;
+using SvitloBar.UI.Theming;
 
 namespace SvitloBar.UI;
 
@@ -43,7 +44,7 @@ public partial class ConfirmChangesDialog : Window
     {
         base.OnSourceInitialized(e);
 
-        bool acrylicApplied = DwmWindowHelper.TryApplyAcrylicBackdrop(this);
+        bool acrylicApplied = DwmWindowHelper.TryApplyAcrylicBackdrop(this, isDarkTheme: !ThemeManager.IsLightTheme);
         if (acrylicApplied)
         {
             RootSurface.CornerRadius = new CornerRadius(0);

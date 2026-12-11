@@ -4,6 +4,7 @@ using System.Windows.Threading;
 using SvitloBar.Core.Models;
 using SvitloBar.Resources;
 using SvitloBar.Tests.TestHelpers;
+using SvitloBar.UI.Theming;
 using SvitloBar.UI.ViewModels;
 
 namespace SvitloBar.Tests.UI;
@@ -357,5 +358,182 @@ public sealed class SettingsViewModelTests
         Assert.NotNull(saved);
         Assert.Equal("Квартира", saved.Profiles[0].Label);
         Assert.Equal("1.2", saved.Profiles[0].GroupId);
+    }
+
+    [Fact]
+    public void ThemeSelection_DefaultsToSystemPreviewsLiveAndPersistsOnSave()
+    {
+        var initial = AppSettings.CreateDefault();
+        Assert.Equal(AppThemeMode.System, initial.ThemeMode);
+
+        // Invalid enum value normalizes back to System.
+        var invalid = AppSettings.CreateDefault();
+        invalid.ThemeMode = (AppThemeMode)999;
+        invalid.Normalize();
+        Assert.Equal(AppThemeMode.System, invalid.ThemeMode);
+
+        // Pure ThemeManager resolution and registry parsing.
+        Assert.True(ThemeManager.ResolveIsLightTheme(AppThemeMode.System, systemAppsUseLightTheme: true));
+        Assert.False(ThemeManager.ResolveIsLightTheme(AppThemeMode.System, systemAppsUseLightTheme: false));
+        Assert.True(ThemeManager.ResolveIsLightTheme(AppThemeMode.Light, systemAppsUseLightTheme: false));
+        Assert.False(ThemeManager.ResolveIsLightTheme(AppThemeMode.Dark, systemAppsUseLightTheme: true));
+        Assert.True(ThemeManager.ParseAppsUseLightTheme(1));
+        Assert.False(ThemeManager.ParseAppsUseLightTheme(0));
+        Assert.False(ThemeManager.ParseAppsUseLightTheme(null));
+
+        AppSettings? saved = null;
+        var previews = new List<AppThemeMode>();
+        var vm = new SettingsViewModel(
+            initial,
+            BuildMultiRegionFeed(),
+            s => saved = s,
+            previewThemeAction: mode => previews.Add(mode));
+
+        Assert.True(vm.IsSystemThemeMode);
+        Assert.False(vm.IsLightThemeMode);
+        Assert.False(vm.IsDarkThemeMode);
+        Assert.False(vm.HasUnsavedChanges);
+        Assert.Empty(previews);
+
+        vm.IsLightThemeMode = true;
+        Assert.Equal(AppThemeMode.Light, vm.ThemeMode);
+        Assert.True(vm.HasUnsavedChanges);
+        Assert.Equal([AppThemeMode.Light], previews);
+
+        vm.IsDarkThemeMode = true;
+        Assert.Equal(AppThemeMode.Dark, vm.ThemeMode);
+        Assert.Equal([AppThemeMode.Light, AppThemeMode.Dark], previews);
+
+        vm.SaveCommand.Execute(null);
+        Assert.NotNull(saved);
+        Assert.Equal(AppThemeMode.Dark, saved.ThemeMode);
+        Assert.False(vm.HasUnsavedChanges);
+    }
+
+    [Fact]
+    public void FluentLightTheme_LoadsAllControlStylesAndPaletteBrushesCleanly()
+    {
+        Exception? threadError = null;
+
+        var staThread = new Thread(() =>
+        {
+            try
+            {
+                _ = System.IO.Packaging.PackUriHelper.UriSchemePack;
+
+                var darkTheme = new ResourceDictionary
+                {
+                    Source = new Uri("/SvitloBar;component/UI/Styles/FluentDarkTheme.xaml", UriKind.Relative)
+                };
+                var lightTheme = new ResourceDictionary
+                {
+                    Source = new Uri("/SvitloBar;component/UI/Styles/FluentLightTheme.xaml", UriKind.Relative)
+                };
+
+                string[] requiredKeys =
+                [
+                    "FlyoutAcrylicTintBrush",
+                    "FlyoutFallbackSurfaceBrush",
+                    "CardSurfaceBrush",
+                    "PrimaryTextBrush",
+                    "SecondaryTextBrush",
+                    "MutedTextBrush",
+                    "MenuSurfaceBrush",
+                    "TimelineMarkerBrush",
+                    "ToggleTrackSurfaceBrush",
+                    "ScrollBarThumbBrush",
+                    "FluentToggleSwitchStyle",
+                    "FluentSegmentedRadioButtonStyle",
+                    "FluentLocationActionButtonStyle"
+                ];
+
+                foreach (string key in requiredKeys)
+                {
+                    Assert.NotNull(darkTheme[key]);
+                    Assert.NotNull(lightTheme[key]);
+                }
+
+                // Verify Light and Dark surface tints are distinct palettes.
+                var darkTint = Assert.IsType<System.Windows.Media.SolidColorBrush>(darkTheme["FlyoutAcrylicTintBrush"]);
+                var lightTint = Assert.IsType<System.Windows.Media.SolidColorBrush>(lightTheme["FlyoutAcrylicTintBrush"]);
+                Assert.NotEqual(darkTint.Color, lightTint.Color);
+
+                // Verify ComboBox style provides named DropDownBorder and DropDownScrollViewer for wheel routing.
+                var comboStyle = Assert.IsType<Style>(darkTheme["FluentComboBoxStyle"]);
+                var comboBox = new System.Windows.Controls.ComboBox
+                {
+                    Style = comboStyle,
+                    ItemsSource = new[] { "1.1", "1.2", "2.1", "2.2", "3.1", "3.2", "4.1", "4.2", "5.1", "5.2", "6.1", "6.2" }
+                };
+                comboBox.Resources.MergedDictionaries.Add(darkTheme);
+                comboBox.ApplyTemplate();
+                var border = Assert.IsAssignableFrom<FrameworkElement>(comboBox.Template.FindName("DropDownBorder", comboBox));
+                var dropDownScrollViewer = Assert.IsType<System.Windows.Controls.ScrollViewer>(comboBox.Template.FindName("DropDownScrollViewer", comboBox));
+                Assert.False(dropDownScrollViewer.CanContentScroll);
+                Assert.NotNull(border);
+
+                // Ensure Application-level resources (FluentLightTheme) are available just like at runtime.
+                var app = Application.Current ?? new Application();
+                app.Resources.MergedDictionaries.Clear();
+                app.Resources.MergedDictionaries.Add(lightTheme);
+
+                var flyoutVm = new FlyoutViewModel(() => Task.CompletedTask);
+                var flyoutWindow = new SvitloBar.UI.FlyoutWindow(flyoutVm)
+                {
+                    Left = -20000,
+                    Top = -20000
+                };
+                flyoutWindow.ApplyTemplate();
+
+                var settingsVm = new SettingsViewModel(AppSettings.CreateDefault(), BuildMultiRegionFeed(), _ => { });
+                var settingsWindow = new SvitloBar.UI.SettingsWindow(settingsVm)
+                {
+                    Left = -20000,
+                    Top = -20000
+                };
+                settingsWindow.Show();
+
+                var confirmDialog = new SvitloBar.UI.ConfirmChangesDialog(settingsWindow);
+                confirmDialog.ApplyTemplate();
+
+                // Verify live layout measurement with populated cards (exercises PrimaryLocationCard, CompactLocationCard, TimelineBarControl).
+                var primary = new LocationProfile { RegionId = "lvivska-oblast", GroupId = "1.1", IsPrimary = true };
+                var secondary = new LocationProfile { RegionId = "kyiv", GroupId = "2.1", IsPrimary = false };
+                var multiSettings = new AppSettings { Profiles = [primary, secondary] };
+                multiSettings.Normalize();
+                var calc = new SvitloBar.Core.Scheduling.ScheduleCalculator();
+                var feed = BuildMultiRegionFeed();
+                flyoutVm.UpdateState(
+                    [calc.Evaluate(feed, primary), calc.Evaluate(feed, secondary)],
+                    multiSettings,
+                    isOffline: false,
+                    lastUpdatedUtc: DateTimeOffset.UtcNow);
+                flyoutWindow.Show();
+                flyoutWindow.UpdateLayout();
+                settingsWindow.UpdateLayout();
+
+                // Also verify live theme switch to Dark and back to Light on real open windows does not throw.
+                ThemeManager.ApplyTheme(AppThemeMode.Dark, force: true);
+                ThemeManager.ApplyTheme(AppThemeMode.Light, force: true);
+                flyoutWindow.UpdateLayout();
+                settingsWindow.UpdateLayout();
+
+                settingsWindow.ForceClose();
+                flyoutWindow.ForceClose();
+            }
+            catch (Exception ex)
+            {
+                threadError = ex;
+            }
+            finally
+            {
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }
+        });
+
+        staThread.SetApartmentState(ApartmentState.STA);
+        staThread.Start();
+        Assert.True(staThread.Join(TimeSpan.FromSeconds(5)), "STA FluentLightTheme test timed out.");
+        Assert.Null(threadError);
     }
 }

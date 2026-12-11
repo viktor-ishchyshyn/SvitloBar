@@ -330,6 +330,18 @@ public static class UiStrings
     /// <summary>Advisory note displayed below the taskbar presentation mode selector.</summary>
     public static string SettingsTaskbarModeHint => Get(nameof(SettingsTaskbarModeHint));
 
+    /// <summary>Label for the application UI theme selector in Settings.</summary>
+    public static string SettingsThemeLabel => Get(nameof(SettingsThemeLabel));
+
+    /// <summary>Option label for System UI theme mode.</summary>
+    public static string SettingsThemeSystem => Get(nameof(SettingsThemeSystem));
+
+    /// <summary>Option label for Light UI theme mode.</summary>
+    public static string SettingsThemeLight => Get(nameof(SettingsThemeLight));
+
+    /// <summary>Option label for Dark UI theme mode.</summary>
+    public static string SettingsThemeDark => Get(nameof(SettingsThemeDark));
+
     /// <summary>Compact widget label when no outages are scheduled today.</summary>
     public static string WidgetStatusNoOutages => Get(nameof(WidgetStatusNoOutages));
 

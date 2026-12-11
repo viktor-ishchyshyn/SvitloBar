@@ -1,11 +1,11 @@
-<Window x:Class="SvitloBar.UI.FlyoutWindow"
+﻿<Window x:Class="SvitloBar.UI.FlyoutWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:controls="clr-namespace:SvitloBar.UI.Controls"
         xmlns:loc="clr-namespace:SvitloBar.UI.Localization"
         Title="{loc:Loc AppName}"
-        Icon="pack://application:,,,/Resources/Icons/SvitloBar.ico"
+        Icon="pack://application:,,,/SvitloBar;component/Resources/Icons/SvitloBar.ico"
         Width="416"
         SizeToContent="Height"
         WindowStyle="None"
@@ -26,8 +26,8 @@
 
     <!-- Unified single-surface flyout aligned with native Windows 11 DWMWCP_ROUND (8px) -->
     <Border x:Name="RootSurface"
-            Background="{StaticResource FlyoutAcrylicTintBrush}"
-            BorderBrush="{StaticResource SurfaceBorderBrush}"
+            Background="{DynamicResource FlyoutAcrylicTintBrush}"
+            BorderBrush="{DynamicResource SurfaceBorderBrush}"
             BorderThickness="0"
             CornerRadius="0"
             Padding="16,14,16,16">
@@ -53,7 +53,7 @@
                     <StackPanel Visibility="{Binding HasSecondaryCards, Converter={StaticResource BoolToVis}}"
                                 Margin="0,12,0,0">
                         <Border Height="1"
-                                Background="{StaticResource DividerBrush}"
+                                Background="{DynamicResource DividerBrush}"
                                 Margin="0,0,0,8" />
 
                         <Button Style="{StaticResource FluentSectionToggleButtonStyle}"

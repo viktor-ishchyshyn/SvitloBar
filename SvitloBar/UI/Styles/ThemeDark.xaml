@@ -1,0 +1,71 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Status Accent Colors (Dark Theme) -->
+    <Color x:Key="PowerOnColor">#4ADE80</Color>
+    <Color x:Key="OutageColor">#F43F5E</Color>
+    <Color x:Key="PossibleColor">#FACC15</Color>
+    <Color x:Key="EmergencyColor">#FB923C</Color>
+    <Color x:Key="UnknownColor">#94A3B8</Color>
+
+    <SolidColorBrush x:Key="PowerOnBrush" Color="{StaticResource PowerOnColor}" />
+    <SolidColorBrush x:Key="OutageBrush" Color="{StaticResource OutageColor}" />
+    <SolidColorBrush x:Key="PossibleBrush" Color="{StaticResource PossibleColor}" />
+    <SolidColorBrush x:Key="EmergencyBrush" Color="{StaticResource EmergencyColor}" />
+    <SolidColorBrush x:Key="UnknownBrush" Color="{StaticResource UnknownColor}" />
+
+    <!-- Surface & Glass Brushes -->
+    <SolidColorBrush x:Key="FlyoutAcrylicTintBrush" Color="#C214171F" />
+    <SolidColorBrush x:Key="FlyoutFallbackSurfaceBrush" Color="#F214171F" />
+    <SolidColorBrush x:Key="CardSurfaceBrush" Color="#14FFFFFF" />
+    <SolidColorBrush x:Key="CardSurfaceHoverBrush" Color="#20FFFFFF" />
+    <SolidColorBrush x:Key="CardSurfacePressedBrush" Color="#2AFFFFFF" />
+    <SolidColorBrush x:Key="PillSurfaceBrush" Color="#18FFFFFF" />
+    <SolidColorBrush x:Key="EmergencyBannerBrush" Color="#26FB923C" />
+    <SolidColorBrush x:Key="EmergencyBannerBorderBrush" Color="#55FB923C" />
+    <SolidColorBrush x:Key="SurfaceBorderBrush" Color="#24FFFFFF" />
+    <SolidColorBrush x:Key="SubtleBorderBrush" Color="#16FFFFFF" />
+    <SolidColorBrush x:Key="DividerBrush" Color="#18FFFFFF" />
+    <SolidColorBrush x:Key="TimelineTickBrush" Color="#5994A3B8" />
+    <SolidColorBrush x:Key="TimelineTrackBrush" Color="#18000000" />
+    <SolidColorBrush x:Key="TimelineSegmentBorderBrush" Color="#22000000" />
+    <SolidColorBrush x:Key="TimelineSegmentHoverBorderBrush" Color="#E6FFFFFF" />
+    <SolidColorBrush x:Key="TimelineMarkerBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="TooltipSurfaceBrush" Color="#F4181C26" />
+    <SolidColorBrush x:Key="TooltipBorderBrush" Color="#32FFFFFF" />
+    <SolidColorBrush x:Key="MenuSurfaceBrush" Color="#F21A1E28" />
+    <SolidColorBrush x:Key="MenuBorderBrush" Color="#2CFFFFFF" />
+    <SolidColorBrush x:Key="MenuSeparatorBrush" Color="#1CFFFFFF" />
+    <SolidColorBrush x:Key="MenuItemHoverBrush" Color="#1AFFFFFF" />
+    <SolidColorBrush x:Key="MenuItemPressedBrush" Color="#10FFFFFF" />
+    <SolidColorBrush x:Key="InputSurfaceBrush" Color="#16FFFFFF" />
+    <SolidColorBrush x:Key="InputSurfaceHoverBrush" Color="#1EFFFFFF" />
+    <SolidColorBrush x:Key="InputBorderBrush" Color="#28FFFFFF" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#4ADE80" />
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#6EE7B7" />
+    <SolidColorBrush x:Key="AccentPressedBrush" Color="#22C55E" />
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#0A120E" />
+    <SolidColorBrush x:Key="DangerHoverSurfaceBrush" Color="#2CF43F5E" />
+
+    <!-- Location Action, ToggleSwitch & ScrollBar Brushes -->
+    <SolidColorBrush x:Key="LocationActionSurfaceBrush" Color="#20FFFFFF" />
+    <SolidColorBrush x:Key="LocationActionHoverBrush" Color="#2CFFFFFF" />
+    <SolidColorBrush x:Key="LocationActionPressedBrush" Color="#34FFFFFF" />
+    <SolidColorBrush x:Key="LocationActionBorderBrush" Color="#3CFFFFFF" />
+    <SolidColorBrush x:Key="LocationActionHoverBorderBrush" Color="#664ADE80" />
+    <SolidColorBrush x:Key="LocationActionEditHoverBrush" Color="#384ADE80" />
+    <SolidColorBrush x:Key="ToggleTrackSurfaceBrush" Color="#18FFFFFF" />
+    <SolidColorBrush x:Key="ToggleTrackHoverBrush" Color="#26FFFFFF" />
+    <SolidColorBrush x:Key="ToggleTrackBorderBrush" Color="#55FFFFFF" />
+    <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="#38FFFFFF" />
+    <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="#58FFFFFF" />
+    <SolidColorBrush x:Key="ScrollBarThumbDragBrush" Color="#75FFFFFF" />
+
+    <!-- Text Brushes -->
+    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#F8FAFC" />
+    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#CBD5E1" />
+    <SolidColorBrush x:Key="MutedTextBrush" Color="#94A3B8" />
+    <SolidColorBrush x:Key="PinActiveBrush" Color="#4ADE80" />
+    <SolidColorBrush x:Key="PinActiveSurfaceBrush" Color="#244ADE80" />
+
+</ResourceDictionary>

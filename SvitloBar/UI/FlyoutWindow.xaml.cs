@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using SvitloBar.Hosts.Win32;
+using SvitloBar.UI.Theming;
 using SvitloBar.UI.ViewModels;
 using Forms = System.Windows.Forms;
 
@@ -225,7 +226,7 @@ public partial class FlyoutWindow : Window
 
         _hwnd = new WindowInteropHelper(this).Handle;
 
-        bool acrylicApplied = DwmWindowHelper.TryApplyAcrylicBackdrop(this);
+        bool acrylicApplied = DwmWindowHelper.TryApplyAcrylicBackdrop(this, isDarkTheme: !ThemeManager.IsLightTheme);
         if (acrylicApplied)
         {
             // Native DWM DWMWCP_ROUND clips the window cleanly to 8px with its native 1px border;

@@ -8,6 +8,7 @@ using SvitloBar.Core.Storage;
 using SvitloBar.Hosts;
 using SvitloBar.Services;
 using SvitloBar.UI;
+using SvitloBar.UI.Theming;
 using SvitloBar.UI.ViewModels;
 
 namespace SvitloBar;
@@ -114,6 +115,9 @@ public partial class App : Application
 
         _coordinator.Start();
 
+        ThemeManager.ThemeChanged += OnThemeChanged;
+        ThemeManager.Initialize(_coordinator.CurrentSettings.ThemeMode);
+
         // Compact transient startup allocations (feed JSON parsing, settings bootstrap) once idle.
         _memoryTrimmer.ScheduleIdleTrim(TimeSpan.FromSeconds(5));
     }
@@ -121,6 +125,9 @@ public partial class App : Application
     /// <inheritdoc />
     protected override void OnExit(ExitEventArgs e)
     {
+        ThemeManager.ThemeChanged -= OnThemeChanged;
+        ThemeManager.Shutdown();
+
         _memoryTrimmer?.Dispose();
         _memoryTrimmer = null;
 
@@ -188,6 +195,7 @@ public partial class App : Application
                 return;
             }
 
+            ThemeManager.ApplyTheme(_coordinator.CurrentSettings.ThemeMode);
             _settingsViewModel?.RefreshAvailableRegions(_coordinator.CurrentFeed);
 
             // Avoid rebuilding 96+ WPF timeline visuals inside a hidden flyout every 30 seconds;
@@ -199,6 +207,18 @@ public partial class App : Application
             else
             {
                 _flyoutStateDirty = true;
+            }
+        });
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        InvokeOnUiThread(() =>
+        {
+            _flyoutStateDirty = true;
+            if (_flyoutWindow is { IsVisible: true })
+            {
+                ApplyFlyoutStateNow();
             }
         });
     }
@@ -336,7 +356,8 @@ public partial class App : Application
             saveSettingsAction: updated => _coordinator?.ApplySettings(updated),
             testNotificationAction: (soundEnabled, customSoundPath) =>
                 _alertScheduler?.SendTestNotification(soundEnabled, customSoundPath),
-            browseSoundFileAction: () => SettingsWindow.BrowseForSoundFile(_settingsWindow));
+            browseSoundFileAction: () => SettingsWindow.BrowseForSoundFile(_settingsWindow),
+            previewThemeAction: mode => ThemeManager.ApplyTheme(mode));
 
         _settingsWindow = new SettingsWindow(_settingsViewModel);
         _settingsWindow.Closed += OnSettingsWindowClosed;
@@ -354,6 +375,10 @@ public partial class App : Application
         }
 
         _settingsViewModel = null;
+        if (_coordinator is not null)
+        {
+            ThemeManager.ApplyTheme(_coordinator.CurrentSettings.ThemeMode);
+        }
         ScheduleIdleMemoryTrimIfUiHidden();
     }
 

@@ -167,6 +167,7 @@ public sealed class SettingsViewModel : ObservableObject
     private readonly Action<AppSettings> _saveSettingsAction;
     private readonly Action<bool, string?>? _testNotificationAction;
     private readonly Func<string?>? _browseSoundFileAction;
+    private readonly Action<AppThemeMode>? _previewThemeAction;
 
     private RegionOption? _selectedRegion;
     private string? _selectedGroup;
@@ -185,6 +186,7 @@ public sealed class SettingsViewModel : ObservableObject
     private string? _customSoundPath;
     private bool _autostartEnabled;
     private StatusHostMode _hostMode = StatusHostMode.TrayIcon;
+    private AppThemeMode _themeMode = AppThemeMode.System;
 
     /// <summary>
     /// Raised when the Settings window should close (after saving or canceling).
@@ -501,6 +503,66 @@ public sealed class SettingsViewModel : ObservableObject
         }
     }
 
+    /// <summary>Selected UI color theme (System default, Light, or Dark).</summary>
+    public AppThemeMode ThemeMode
+    {
+        get => _themeMode;
+        set
+        {
+            AppThemeMode normalized = Enum.IsDefined(value) ? value : AppThemeMode.System;
+            if (SetProperty(ref _themeMode, normalized))
+            {
+                OnPropertyChanged(nameof(IsSystemThemeMode));
+                OnPropertyChanged(nameof(IsLightThemeMode));
+                OnPropertyChanged(nameof(IsDarkThemeMode));
+                if (!_suppressDirtyNotifications)
+                {
+                    _previewThemeAction?.Invoke(normalized);
+                }
+                NotifyDirtyStateChanged();
+            }
+        }
+    }
+
+    /// <summary>RadioButton binding helper for System theme mode.</summary>
+    public bool IsSystemThemeMode
+    {
+        get => ThemeMode == AppThemeMode.System;
+        set
+        {
+            if (value)
+            {
+                ThemeMode = AppThemeMode.System;
+            }
+        }
+    }
+
+    /// <summary>RadioButton binding helper for Light theme mode.</summary>
+    public bool IsLightThemeMode
+    {
+        get => ThemeMode == AppThemeMode.Light;
+        set
+        {
+            if (value)
+            {
+                ThemeMode = AppThemeMode.Light;
+            }
+        }
+    }
+
+    /// <summary>RadioButton binding helper for Dark theme mode.</summary>
+    public bool IsDarkThemeMode
+    {
+        get => ThemeMode == AppThemeMode.Dark;
+        set
+        {
+            if (value)
+            {
+                ThemeMode = AppThemeMode.Dark;
+            }
+        }
+    }
+
     /// <summary>Adds a new profile or saves edits to the currently edited profile.</summary>
     public RelayCommand AddOrUpdateProfileCommand { get; }
 
@@ -551,7 +613,8 @@ public sealed class SettingsViewModel : ObservableObject
         ScheduleFeed? currentFeed,
         Action<AppSettings> saveSettingsAction,
         Action<bool, string?>? testNotificationAction = null,
-        Func<string?>? browseSoundFileAction = null)
+        Func<string?>? browseSoundFileAction = null,
+        Action<AppThemeMode>? previewThemeAction = null)
     {
         ArgumentNullException.ThrowIfNull(currentSettings);
         ArgumentNullException.ThrowIfNull(saveSettingsAction);
@@ -560,6 +623,7 @@ public sealed class SettingsViewModel : ObservableObject
         _saveSettingsAction = saveSettingsAction;
         _testNotificationAction = testNotificationAction;
         _browseSoundFileAction = browseSoundFileAction;
+        _previewThemeAction = previewThemeAction;
 
         AddOrUpdateProfileCommand = new RelayCommand(AddOrUpdateProfile, CanAddOrUpdateProfile);
         BeginEditProfileCommand = new RelayCommand(ExecuteBeginEditProfile);
@@ -674,6 +738,7 @@ public sealed class SettingsViewModel : ObservableObject
             AutostartEnabled = AutostartEnabled,
             FirstRunCompleted = true,
             HostMode = HostMode,
+            ThemeMode = ThemeMode,
             WidgetHoverOpensFlyout = _baselineSettings.WidgetHoverOpensFlyout
         };
 
@@ -696,6 +761,7 @@ public sealed class SettingsViewModel : ObservableObject
             CustomSoundPath = _baselineSettings.CustomSoundPath;
             AutostartEnabled = _baselineSettings.AutostartEnabled;
             HostMode = _baselineSettings.HostMode;
+            ThemeMode = _baselineSettings.ThemeMode;
 
             PopulateRegionOptions(feed, _baselineSettings.Profiles);
 
@@ -1144,7 +1210,8 @@ public sealed class SettingsViewModel : ObservableObject
             current.SoundAlertsEnabled != _baselineSettings.SoundAlertsEnabled ||
             !string.Equals(current.CustomSoundPath, _baselineSettings.CustomSoundPath, StringComparison.OrdinalIgnoreCase) ||
             current.AutostartEnabled != _baselineSettings.AutostartEnabled ||
-            current.HostMode != _baselineSettings.HostMode)
+            current.HostMode != _baselineSettings.HostMode ||
+            current.ThemeMode != _baselineSettings.ThemeMode)
         {
             return true;
         }
@@ -1191,6 +1258,7 @@ public sealed class SettingsViewModel : ObservableObject
             AutostartEnabled = source.AutostartEnabled,
             FirstRunCompleted = source.FirstRunCompleted,
             HostMode = source.HostMode,
+            ThemeMode = source.ThemeMode,
             WidgetHoverOpensFlyout = source.WidgetHoverOpensFlyout
         };
 

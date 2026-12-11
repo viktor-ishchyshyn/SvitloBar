@@ -439,4 +439,16 @@
   <data name="NotificationTestBody" xml:space="preserve">
     <value>Сповіщення працюють коректно. Попередження надходитимуть вчасно.</value>
   </data>
+  <data name="SettingsThemeLabel" xml:space="preserve">
+    <value>Тема інтерфейсу</value>
+  </data>
+  <data name="SettingsThemeSystem" xml:space="preserve">
+    <value>Системна</value>
+  </data>
+  <data name="SettingsThemeLight" xml:space="preserve">
+    <value>Світла</value>
+  </data>
+  <data name="SettingsThemeDark" xml:space="preserve">
+    <value>Темна</value>
+  </data>
 </root>

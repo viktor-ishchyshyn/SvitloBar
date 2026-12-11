@@ -6,6 +6,7 @@ using System.Windows.Media;
 using Microsoft.Win32;
 using SvitloBar.Hosts.Win32;
 using SvitloBar.Resources;
+using SvitloBar.UI.Theming;
 using SvitloBar.UI.ViewModels;
 
 namespace SvitloBar.UI;
@@ -17,6 +18,7 @@ namespace SvitloBar.UI;
 public partial class SettingsWindow : Window
 {
     private const double TouchpadWheelScale = 0.35;
+    private const double DropDownWheelScale = 0.45;
     private const double ScrollEaseFactor = 0.28;
     private const double ScrollSnapThreshold = 0.4;
 
@@ -39,6 +41,7 @@ public partial class SettingsWindow : Window
 
         _viewModel.CloseRequested += OnCloseRequested;
         PreviewKeyDown += OnSettingsPreviewKeyDown;
+        LocationChanged += OnWindowLocationChanged;
         Closed += OnSettingsClosed;
     }
 
@@ -74,7 +77,7 @@ public partial class SettingsWindow : Window
     {
         base.OnSourceInitialized(e);
 
-        bool acrylicApplied = DwmWindowHelper.TryApplyAcrylicBackdrop(this);
+        bool acrylicApplied = DwmWindowHelper.TryApplyAcrylicBackdrop(this, isDarkTheme: !ThemeManager.IsLightTheme);
         if (acrylicApplied)
         {
             RootSurface.CornerRadius = new CornerRadius(0);
@@ -130,14 +133,33 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void OnSettingsPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    internal bool HandleMouseWheelInput(int delta)
     {
-        if (SettingsScrollViewer.ScrollableHeight <= 0)
+        ComboBox? openCombo = GetOpenComboBox();
+        if (openCombo is not null)
         {
-            return;
+            if (IsCursorOverDropDown(openCombo))
+            {
+                if (openCombo.Template?.FindName("DropDownScrollViewer", openCombo) is ScrollViewer dropDownScrollViewer &&
+                    dropDownScrollViewer.ScrollableHeight > 0)
+                {
+                    double nextOffset = Math.Clamp(
+                        dropDownScrollViewer.VerticalOffset - (delta * DropDownWheelScale),
+                        0.0,
+                        dropDownScrollViewer.ScrollableHeight);
+                    dropDownScrollViewer.ScrollToVerticalOffset(nextOffset);
+                }
+
+                return true;
+            }
+
+            CloseOpenDropDowns();
         }
 
-        e.Handled = true;
+        if (SettingsScrollViewer.ScrollableHeight <= 0)
+        {
+            return false;
+        }
 
         if (!_isSmoothScrolling)
         {
@@ -146,11 +168,95 @@ public partial class SettingsWindow : Window
             CompositionTarget.Rendering += OnSmoothScrollRendering;
         }
 
-        double scaledDelta = e.Delta * TouchpadWheelScale;
+        double scaledDelta = delta * TouchpadWheelScale;
         _targetScrollOffset = Math.Clamp(
             _targetScrollOffset - scaledDelta,
             0.0,
             SettingsScrollViewer.ScrollableHeight);
+        return true;
+    }
+
+    private void OnSettingsPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (HandleMouseWheelInput(e.Delta))
+        {
+            e.Handled = true;
+        }
+    }
+
+    private void OnSettingsScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (!ReferenceEquals(e.OriginalSource, SettingsScrollViewer))
+        {
+            return;
+        }
+
+        if (Math.Abs(e.VerticalChange) > 0.1 || Math.Abs(e.HorizontalChange) > 0.1)
+        {
+            CloseOpenDropDowns();
+        }
+    }
+
+    private void OnWindowLocationChanged(object? sender, EventArgs e)
+    {
+        CloseOpenDropDowns();
+    }
+
+    private ComboBox? GetOpenComboBox()
+    {
+        if (RegionComboBox.IsDropDownOpen)
+        {
+            return RegionComboBox;
+        }
+
+        if (GroupComboBox.IsDropDownOpen)
+        {
+            return GroupComboBox;
+        }
+
+        return null;
+    }
+
+    private void CloseOpenDropDowns()
+    {
+        if (RegionComboBox.IsDropDownOpen)
+        {
+            RegionComboBox.IsDropDownOpen = false;
+        }
+
+        if (GroupComboBox.IsDropDownOpen)
+        {
+            GroupComboBox.IsDropDownOpen = false;
+        }
+    }
+
+    private static bool IsCursorOverDropDown(ComboBox comboBox)
+    {
+        if (comboBox.IsMouseOver)
+        {
+            return true;
+        }
+
+        if (comboBox.Template?.FindName("DropDownBorder", comboBox) is not FrameworkElement border)
+        {
+            return false;
+        }
+
+        if (border.IsMouseOver)
+        {
+            return true;
+        }
+
+        if (PresentationSource.FromVisual(border) is not null &&
+            TaskbarInterop.TryGetCursorPos(out int cursorX, out int cursorY))
+        {
+            Point topLeft = border.PointToScreen(new Point(0, 0));
+            Point bottomRight = border.PointToScreen(new Point(border.ActualWidth, border.ActualHeight));
+            return cursorX >= topLeft.X && cursorX <= bottomRight.X &&
+                   cursorY >= topLeft.Y && cursorY <= bottomRight.Y;
+        }
+
+        return false;
     }
 
     private void OnSmoothScrollRendering(object? sender, EventArgs e)
@@ -221,6 +327,7 @@ public partial class SettingsWindow : Window
         StopSmoothScrolling();
         _viewModel.CloseRequested -= OnCloseRequested;
         PreviewKeyDown -= OnSettingsPreviewKeyDown;
+        LocationChanged -= OnWindowLocationChanged;
         Closed -= OnSettingsClosed;
         DataContext = null;
     }

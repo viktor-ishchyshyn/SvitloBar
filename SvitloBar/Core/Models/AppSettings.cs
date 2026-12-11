@@ -97,6 +97,11 @@ public sealed class AppSettings
     public StatusHostMode HostMode { get; set; } = StatusHostMode.TrayIcon;
 
     /// <summary>
+    /// Application UI theme preference (System default, Light, or Dark).
+    /// </summary>
+    public AppThemeMode ThemeMode { get; set; } = AppThemeMode.System;
+
+    /// <summary>
     /// Whether hovering the Stage 2 taskbar widget automatically opens the flyout.
     /// </summary>
     public bool WidgetHoverOpensFlyout { get; set; }
@@ -139,6 +144,11 @@ public sealed class AppSettings
         if (!Enum.IsDefined(HostMode))
         {
             HostMode = StatusHostMode.TrayIcon;
+        }
+
+        if (!Enum.IsDefined(ThemeMode))
+        {
+            ThemeMode = AppThemeMode.System;
         }
 
         CustomSoundPath = string.IsNullOrWhiteSpace(CustomSoundPath)
