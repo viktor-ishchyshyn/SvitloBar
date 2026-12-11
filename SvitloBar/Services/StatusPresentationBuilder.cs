@@ -47,7 +47,7 @@ public static class StatusPresentationBuilder
     }
 
     /// <summary>
-    /// Formats a location profile and optional region metadata into a concise title (e.g. <c>Дім — Львівська область (1.1)</c>).
+    /// Formats a location profile and optional region metadata into a concise localized title.
     /// </summary>
     public static string FormatLocationTitle(LocationProfile profile, RegionSchedule? region)
     {
@@ -72,7 +72,7 @@ public static class StatusPresentationBuilder
     };
 
     /// <summary>
-    /// Formats a remaining duration in Ukrainian (e.g. <c>1 год 20 хв</c>, <c>45 хв</c>, <c>&lt; 1 хв</c>).
+    /// Formats a remaining duration using localized Ukrainian time units.
     /// </summary>
     public static string FormatDuration(TimeSpan duration)
     {

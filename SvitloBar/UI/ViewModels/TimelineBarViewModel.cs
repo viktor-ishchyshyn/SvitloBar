@@ -15,7 +15,7 @@ public sealed class TimelineBarViewModel : ObservableObject
 
     private bool _hasActiveHover;
 
-    /// <summary>Localized day heading (e.g. <c>Сьогодні, 11 груд.</c>).</summary>
+    /// <summary>Localized day heading (e.g. today's label and short date).</summary>
     public string Title { get; }
 
     /// <summary>Calendar date represented by this timeline (Kyiv time).</summary>

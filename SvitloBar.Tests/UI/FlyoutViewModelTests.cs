@@ -111,6 +111,7 @@ public sealed class FlyoutViewModelTests
         Assert.NotNull(vm.ActiveCard);
         Assert.Equal("Дім", vm.ActiveCard.Title);
         Assert.Equal("Львівська область", vm.ActiveCard.Subtitle);
+        Assert.Equal(UiStrings.HeroLabelNextOutage, vm.ActiveCard.HeroNextEventCaption);
         Assert.Equal("19:00 – 21:00", vm.ActiveCard.HeroIntervalText);
         Assert.Equal("Через 1 год 20 хв", vm.ActiveCard.HeroCountdownText);
         Assert.True(vm.ActiveCard.HasTodayTimeline);

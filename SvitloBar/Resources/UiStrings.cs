@@ -108,10 +108,10 @@ public static class UiStrings
     /// <summary>Label prefix for tomorrow's timeline.</summary>
     public static string FlyoutTomorrowLabel => Get(nameof(FlyoutTomorrowLabel));
 
-    /// <summary>Format string for countdown badge (e.g. "Через 1 год 20 хв").</summary>
+    /// <summary>Format string for countdown badge (e.g. "In 1h 20m").</summary>
     public static string FlyoutCountdownInFormat => Get(nameof(FlyoutCountdownInFormat));
 
-    /// <summary>Format string for next-event caption (e.g. "Відключення о 19:00").</summary>
+    /// <summary>Format string for next-event caption (e.g. "Outage at 19:00").</summary>
     public static string FlyoutNextEventPrefixFormat => Get(nameof(FlyoutNextEventPrefixFormat));
 
     /// <summary>Label when no scheduled outages occur today.</summary>
@@ -147,7 +147,7 @@ public static class UiStrings
     /// <summary>Timeline tooltip status for Unknown slots.</summary>
     public static string SlotStatusUnknown => Get(nameof(SlotStatusUnknown));
 
-    /// <summary>Format string for timeline hover tooltips (e.g. "19:00 – 21:00 · Планове відключення").</summary>
+    /// <summary>Format string for timeline hover tooltips (e.g. "19:00 - 21:00 · Scheduled outage").</summary>
     public static string TimelineTooltipFormat => Get(nameof(TimelineTooltipFormat));
 
     /// <summary>Format string for compact card next-event text.</summary>
@@ -161,6 +161,225 @@ public static class UiStrings
 
     /// <summary>Short status text on compact cards when no data is available.</summary>
     public static string CompactNoDataShort => Get(nameof(CompactNoDataShort));
+
+    /// <summary>Settings window title.</summary>
+    public static string SettingsWindowTitle => Get(nameof(SettingsWindowTitle));
+
+    /// <summary>Settings header title.</summary>
+    public static string SettingsHeaderTitle => Get(nameof(SettingsHeaderTitle));
+
+    /// <summary>Locations section title in Settings.</summary>
+    public static string SettingsLocationsSection => Get(nameof(SettingsLocationsSection));
+
+    /// <summary>Locations section description in Settings.</summary>
+    public static string SettingsLocationsDescription => Get(nameof(SettingsLocationsDescription));
+
+    /// <summary>Hint displayed when the region list has not been loaded from the feed yet.</summary>
+    public static string SettingsLocationsEmptyFeedHint => Get(nameof(SettingsLocationsEmptyFeedHint));
+
+    /// <summary>Label for the optional profile name field.</summary>
+    public static string SettingsProfileLabelHeader => Get(nameof(SettingsProfileLabelHeader));
+
+    /// <summary>Placeholder for the optional profile name input.</summary>
+    public static string SettingsProfileLabelPlaceholder => Get(nameof(SettingsProfileLabelPlaceholder));
+
+    /// <summary>Label for the region selector.</summary>
+    public static string SettingsRegionHeader => Get(nameof(SettingsRegionHeader));
+
+    /// <summary>Label for the subgroup selector.</summary>
+    public static string SettingsGroupHeader => Get(nameof(SettingsGroupHeader));
+
+    /// <summary>Button text to add a new location profile.</summary>
+    public static string SettingsAddLocationButton => Get(nameof(SettingsAddLocationButton));
+
+    /// <summary>Button text to save edits to an existing location profile.</summary>
+    public static string SettingsSaveEditButton => Get(nameof(SettingsSaveEditButton));
+
+    /// <summary>Button text to cancel profile editing.</summary>
+    public static string SettingsCancelEditButton => Get(nameof(SettingsCancelEditButton));
+
+    /// <summary>Badge text marking the primary profile.</summary>
+    public static string SettingsPrimaryBadge => Get(nameof(SettingsPrimaryBadge));
+
+    /// <summary>Tooltip for setting a profile as primary.</summary>
+    public static string SettingsSetPrimaryTooltip => Get(nameof(SettingsSetPrimaryTooltip));
+
+    /// <summary>Tooltip for editing a location profile.</summary>
+    public static string SettingsEditLocationTooltip => Get(nameof(SettingsEditLocationTooltip));
+
+    /// <summary>Tooltip for deleting a location profile.</summary>
+    public static string SettingsDeleteLocationTooltip => Get(nameof(SettingsDeleteLocationTooltip));
+
+    /// <summary>Validation message shown when attempting to add a duplicate region+group pair.</summary>
+    public static string SettingsDuplicateProfileWarning => Get(nameof(SettingsDuplicateProfileWarning));
+
+    /// <summary>Validation message shown when region or subgroup is not selected.</summary>
+    public static string SettingsValidationSelectRegionGroup => Get(nameof(SettingsValidationSelectRegionGroup));
+
+    /// <summary>Notifications section title in Settings.</summary>
+    public static string SettingsNotificationsSection => Get(nameof(SettingsNotificationsSection));
+
+    /// <summary>Toggle label for upcoming outage warnings.</summary>
+    public static string SettingsOutageWarningToggle => Get(nameof(SettingsOutageWarningToggle));
+
+    /// <summary>Label for upcoming outage warning lead-time selector.</summary>
+    public static string SettingsOutageWarningLeadTime => Get(nameof(SettingsOutageWarningLeadTime));
+
+    /// <summary>15-minute warning option label.</summary>
+    public static string SettingsMinutesOption15 => Get(nameof(SettingsMinutesOption15));
+
+    /// <summary>30-minute warning option label.</summary>
+    public static string SettingsMinutesOption30 => Get(nameof(SettingsMinutesOption30));
+
+    /// <summary>Short unit suffix for minutes input.</summary>
+    public static string SettingsMinutesUnit => Get(nameof(SettingsMinutesUnit));
+
+    /// <summary>Tooltip for the custom outage warning minutes input box.</summary>
+    public static string SettingsCustomMinutesTooltip => Get(nameof(SettingsCustomMinutesTooltip));
+
+    /// <summary>Toggle label for schedule change alerts.</summary>
+    public static string SettingsScheduleChangeToggle => Get(nameof(SettingsScheduleChangeToggle));
+
+    /// <summary>Hint describing scoped schedule change notifications.</summary>
+    public static string SettingsScheduleChangeHint => Get(nameof(SettingsScheduleChangeHint));
+
+    /// <summary>Hint when schedule change notifications apply only to the primary location.</summary>
+    public static string SettingsScheduleChangeHintPrimary => Get(nameof(SettingsScheduleChangeHintPrimary));
+
+    /// <summary>Hint when schedule change notifications apply to all saved locations.</summary>
+    public static string SettingsScheduleChangeHintAll => Get(nameof(SettingsScheduleChangeHintAll));
+
+    /// <summary>Label for the notification location scope selector.</summary>
+    public static string SettingsNotificationScopeLabel => Get(nameof(SettingsNotificationScopeLabel));
+
+    /// <summary>Option label to notify only for the primary location.</summary>
+    public static string SettingsNotifyPrimaryOnly => Get(nameof(SettingsNotifyPrimaryOnly));
+
+    /// <summary>Option label to notify for all configured locations.</summary>
+    public static string SettingsNotifyAllLocations => Get(nameof(SettingsNotifyAllLocations));
+
+    /// <summary>Tooltip for decrementing outage warning minutes by 5.</summary>
+    public static string SettingsDecreaseMinutesTooltip => Get(nameof(SettingsDecreaseMinutesTooltip));
+
+    /// <summary>Tooltip for incrementing outage warning minutes by 5.</summary>
+    public static string SettingsIncreaseMinutesTooltip => Get(nameof(SettingsIncreaseMinutesTooltip));
+
+    /// <summary>Hero eyebrow caption when an upcoming scheduled outage is next.</summary>
+    public static string HeroLabelNextOutage => Get(nameof(HeroLabelNextOutage));
+
+    /// <summary>Hero eyebrow caption during an active scheduled outage.</summary>
+    public static string HeroLabelCurrentOutage => Get(nameof(HeroLabelCurrentOutage));
+
+    /// <summary>Hero eyebrow caption when transitioning to a possible-power window.</summary>
+    public static string HeroLabelPossiblePower => Get(nameof(HeroLabelPossiblePower));
+
+    /// <summary>Hero eyebrow caption when transitioning to scheduled power restoration.</summary>
+    public static string HeroLabelExpectedPower => Get(nameof(HeroLabelExpectedPower));
+
+    /// <summary>Toggle label for alert sounds.</summary>
+    public static string SettingsSoundToggle => Get(nameof(SettingsSoundToggle));
+
+    /// <summary>Label for the active alert sound file display.</summary>
+    public static string SettingsSoundFileLabel => Get(nameof(SettingsSoundFileLabel));
+
+    /// <summary>Display name of the built-in default alert chime.</summary>
+    public static string SettingsSoundDefaultLabel => Get(nameof(SettingsSoundDefaultLabel));
+
+    /// <summary>Button text to browse for a custom audio file.</summary>
+    public static string SettingsSoundBrowseButton => Get(nameof(SettingsSoundBrowseButton));
+
+    /// <summary>Button text to reset the alert sound back to default.</summary>
+    public static string SettingsSoundResetButton => Get(nameof(SettingsSoundResetButton));
+
+    /// <summary>Tooltip for the compact sound reset button.</summary>
+    public static string SettingsSoundResetTooltip => Get(nameof(SettingsSoundResetTooltip));
+
+    /// <summary>File dialog filter for supported custom alert sound formats.</summary>
+    public static string SettingsSoundFileFilter => Get(nameof(SettingsSoundFileFilter));
+
+    /// <summary>File dialog title when choosing a custom sound file.</summary>
+    public static string SettingsSoundDialogTitle => Get(nameof(SettingsSoundDialogTitle));
+
+    /// <summary>Button text to trigger a test Toast notification and sound.</summary>
+    public static string SettingsTestNotificationButton => Get(nameof(SettingsTestNotificationButton));
+
+    /// <summary>System section title in Settings.</summary>
+    public static string SettingsSystemSection => Get(nameof(SettingsSystemSection));
+
+    /// <summary>Toggle label for Windows Registry autostart.</summary>
+    public static string SettingsAutostartToggle => Get(nameof(SettingsAutostartToggle));
+
+    /// <summary>Hint explaining user-level autostart without admin elevation.</summary>
+    public static string SettingsAutostartHint => Get(nameof(SettingsAutostartHint));
+
+    /// <summary>Label for the taskbar host presentation mode section.</summary>
+    public static string SettingsTaskbarModeLabel => Get(nameof(SettingsTaskbarModeLabel));
+
+    /// <summary>Option label for Stage 1 system tray icon mode.</summary>
+    public static string SettingsTaskbarModeTrayOnly => Get(nameof(SettingsTaskbarModeTrayOnly));
+
+    /// <summary>Placeholder label for Stage 2 taskbar widget mode arriving in Phase 5.</summary>
+    public static string SettingsTaskbarModeWidgetSoon => Get(nameof(SettingsTaskbarModeWidgetSoon));
+
+    /// <summary>Primary button text to save Settings.</summary>
+    public static string SettingsSaveButton => Get(nameof(SettingsSaveButton));
+
+    /// <summary>Secondary button text to close Settings without saving.</summary>
+    public static string SettingsCancelButton => Get(nameof(SettingsCancelButton));
+
+    /// <summary>Tooltip for the Settings window close button.</summary>
+    public static string SettingsCloseTooltip => Get(nameof(SettingsCloseTooltip));
+
+    /// <summary>Confirmation dialog title when closing Settings with unsaved changes.</summary>
+    public static string SettingsUnsavedTitle => Get(nameof(SettingsUnsavedTitle));
+
+    /// <summary>Confirmation dialog description when closing Settings with unsaved changes.</summary>
+    public static string SettingsUnsavedMessage => Get(nameof(SettingsUnsavedMessage));
+
+    /// <summary>Confirmation dialog button to discard unsaved changes.</summary>
+    public static string SettingsDontSaveButton => Get(nameof(SettingsDontSaveButton));
+
+    /// <summary>Toast title format for upcoming outage alerts.</summary>
+    public static string NotificationUpcomingOutageTitle => Get(nameof(NotificationUpcomingOutageTitle));
+
+    /// <summary>Toast body format for upcoming outage alerts.</summary>
+    public static string NotificationUpcomingOutageBody => Get(nameof(NotificationUpcomingOutageBody));
+
+    /// <summary>Toast title format for schedule change alerts.</summary>
+    public static string NotificationScheduleChangedTitle => Get(nameof(NotificationScheduleChangedTitle));
+
+    /// <summary>Toast detail phrase when today's schedule changed.</summary>
+    public static string NotificationScheduleTodayChanged => Get(nameof(NotificationScheduleTodayChanged));
+
+    /// <summary>Toast detail phrase when tomorrow's schedule was newly published.</summary>
+    public static string NotificationScheduleTomorrowPublished => Get(nameof(NotificationScheduleTomorrowPublished));
+
+    /// <summary>Toast detail phrase when tomorrow's schedule was modified.</summary>
+    public static string NotificationScheduleTomorrowChanged => Get(nameof(NotificationScheduleTomorrowChanged));
+
+    /// <summary>Toast detail phrase when regional emergency shutdowns started.</summary>
+    public static string NotificationEmergencyStarted => Get(nameof(NotificationEmergencyStarted));
+
+    /// <summary>Toast detail phrase when regional emergency shutdowns ended.</summary>
+    public static string NotificationEmergencyEnded => Get(nameof(NotificationEmergencyEnded));
+
+    /// <summary>Toast detail format listing newly added outage intervals.</summary>
+    public static string NotificationIntervalsAddedFormat => Get(nameof(NotificationIntervalsAddedFormat));
+
+    /// <summary>Toast detail format listing removed outage intervals.</summary>
+    public static string NotificationIntervalsRemovedFormat => Get(nameof(NotificationIntervalsRemovedFormat));
+
+    /// <summary>Toast detail format listing newly published tomorrow outage intervals.</summary>
+    public static string NotificationTomorrowOutagesFormat => Get(nameof(NotificationTomorrowOutagesFormat));
+
+    /// <summary>Toast detail phrase when newly published tomorrow schedule has no outages.</summary>
+    public static string NotificationTomorrowNoOutages => Get(nameof(NotificationTomorrowNoOutages));
+
+    /// <summary>Toast title for test notifications triggered from Settings.</summary>
+    public static string NotificationTestTitle => Get(nameof(NotificationTestTitle));
+
+    /// <summary>Toast body for test notifications triggered from Settings.</summary>
+    public static string NotificationTestBody => Get(nameof(NotificationTestBody));
 
     /// <summary>
     /// Looks up a localized string by resource key.

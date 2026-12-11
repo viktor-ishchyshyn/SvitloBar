@@ -22,6 +22,7 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
     private readonly ScheduleCalculator _calculator;
     private readonly IAutostartService _autostartService;
     private readonly IStatusHost _statusHost;
+    private readonly OutageAlertScheduler? _alertScheduler;
     private readonly Action<Action> _uiDispatcher;
     private readonly TimeSpan _localTickInterval;
 
@@ -96,7 +97,8 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
         IAutostartService autostartService,
         IStatusHost statusHost,
         Action<Action>? uiDispatcher = null,
-        TimeSpan? localTickInterval = null)
+        TimeSpan? localTickInterval = null,
+        OutageAlertScheduler? alertScheduler = null)
     {
         ArgumentNullException.ThrowIfNull(settingsStore);
         ArgumentNullException.ThrowIfNull(pollingService);
@@ -115,6 +117,7 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
         _calculator = calculator;
         _autostartService = autostartService;
         _statusHost = statusHost;
+        _alertScheduler = alertScheduler;
         _uiDispatcher = uiDispatcher ?? (static action => action());
         _localTickInterval = tickInterval;
     }
@@ -251,6 +254,15 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
         CurrentSnapshots = snapshots;
         PrimarySnapshot = primarySnapshot;
 
+        try
+        {
+            _alertScheduler?.EvaluateSnapshots(snapshots, settings);
+        }
+        catch
+        {
+            // Never let alert evaluation interrupt status rendering or polling.
+        }
+
         HostStatusPresentation? presentation = primarySnapshot is not null
             ? StatusPresentationBuilder.Build(
                 primarySnapshot,
@@ -305,6 +317,15 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
 
         if (outcome.Changes.Count > 0)
         {
+            try
+            {
+                _alertScheduler?.HandleScheduleChanges(outcome.Changes, CurrentSettings);
+            }
+            catch
+            {
+                // Keep polling notifications resilient if Toast/sound subsystem fails.
+            }
+
             DispatchToUiSafely(() => ScheduleChangesDetected?.Invoke(this, outcome.Changes));
         }
     }

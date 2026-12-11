@@ -21,7 +21,17 @@ public sealed class AppSettings
     public const int DefaultOutageWarningMinutes = 15;
 
     /// <summary>
-    /// Supported lead-time options (in minutes) for upcoming outage alerts.
+    /// Minimum allowed upcoming outage warning lead time in minutes.
+    /// </summary>
+    public const int MinOutageWarningMinutes = 1;
+
+    /// <summary>
+    /// Maximum allowed upcoming outage warning lead time in minutes.
+    /// </summary>
+    public const int MaxOutageWarningMinutes = 120;
+
+    /// <summary>
+    /// Quick preset lead-time options (in minutes) for upcoming outage alerts.
     /// </summary>
     public static readonly IReadOnlyList<int> SupportedWarningMinutes = [15, 30];
 
@@ -46,7 +56,7 @@ public sealed class AppSettings
     public bool OutageWarningEnabled { get; set; } = true;
 
     /// <summary>
-    /// Lead time in minutes before a scheduled outage to fire a warning notification (15 or 30).
+    /// Lead time in minutes before a scheduled outage to fire a warning notification (1 to 120).
     /// </summary>
     public int OutageWarningMinutes { get; set; } = DefaultOutageWarningMinutes;
 
@@ -54,6 +64,12 @@ public sealed class AppSettings
     /// Whether schedule change notifications for selected location profiles are enabled.
     /// </summary>
     public bool ScheduleChangeAlertsEnabled { get; set; } = true;
+
+    /// <summary>
+    /// When <c>true</c>, outage warnings and schedule change notifications trigger only for the primary location;
+    /// when <c>false</c>, notifications trigger for all configured location profiles.
+    /// </summary>
+    public bool NotifyOnlyPrimaryLocation { get; set; } = true;
 
     /// <summary>
     /// Whether sound alerts are enabled alongside Toast notifications.
@@ -115,7 +131,7 @@ public sealed class AppSettings
     /// </summary>
     public void Normalize()
     {
-        if (OutageWarningMinutes is not (15 or 30))
+        if (OutageWarningMinutes < MinOutageWarningMinutes || OutageWarningMinutes > MaxOutageWarningMinutes)
         {
             OutageWarningMinutes = DefaultOutageWarningMinutes;
         }

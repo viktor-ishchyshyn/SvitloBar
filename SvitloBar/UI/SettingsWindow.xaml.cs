@@ -1,0 +1,220 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Microsoft.Win32;
+using SvitloBar.Hosts.Win32;
+using SvitloBar.Resources;
+using SvitloBar.UI.ViewModels;
+
+namespace SvitloBar.UI;
+
+/// <summary>
+/// Windows 11 Fluent Dark Settings window for configuring location profiles, notification &amp; sound alerts,
+/// Windows Registry autostart, and future Phase 5 taskbar presentation mode.
+/// </summary>
+public partial class SettingsWindow : Window
+{
+    private const double TouchpadWheelScale = 0.35;
+    private const double ScrollEaseFactor = 0.28;
+    private const double ScrollSnapThreshold = 0.4;
+
+    private readonly SettingsViewModel _viewModel;
+    private double _targetScrollOffset;
+    private bool _isSmoothScrolling;
+    private bool _bypassUnsavedPrompt;
+
+    /// <summary>
+    /// Initializes a new <see cref="SettingsWindow"/> bound to <paramref name="viewModel"/>.
+    /// </summary>
+    public SettingsWindow(SettingsViewModel viewModel)
+    {
+        ArgumentNullException.ThrowIfNull(viewModel);
+
+        _viewModel = viewModel;
+        DataContext = _viewModel;
+
+        InitializeComponent();
+
+        _viewModel.CloseRequested += OnCloseRequested;
+        PreviewKeyDown += OnSettingsPreviewKeyDown;
+        Closed += OnSettingsClosed;
+    }
+
+    /// <summary>
+    /// Closes the Settings window immediately without prompting for unsaved changes (used during app shutdown).
+    /// </summary>
+    public void ForceClose()
+    {
+        _bypassUnsavedPrompt = true;
+        Close();
+    }
+
+    /// <summary>
+    /// Prompts the user to select a custom <c>.wav</c> or <c>.mp3</c> alert sound file.
+    /// </summary>
+    /// <returns>The selected file path, or <c>null</c> if canceled.</returns>
+    public static string? BrowseForSoundFile(Window? owner = null)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = UiStrings.SettingsSoundDialogTitle,
+            Filter = UiStrings.SettingsSoundFileFilter,
+            CheckFileExists = true,
+            Multiselect = false
+        };
+
+        bool? result = owner is not null ? dialog.ShowDialog(owner) : dialog.ShowDialog();
+        return result == true ? dialog.FileName : null;
+    }
+
+    /// <inheritdoc />
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+
+        bool acrylicApplied = DwmWindowHelper.TryApplyAcrylicBackdrop(this);
+        if (acrylicApplied)
+        {
+            RootSurface.CornerRadius = new CornerRadius(0);
+            RootSurface.BorderThickness = new Thickness(0);
+        }
+        else
+        {
+            RootSurface.SetResourceReference(Border.BackgroundProperty, "FlyoutFallbackSurfaceBrush");
+            RootSurface.CornerRadius = new CornerRadius(8);
+            RootSurface.BorderThickness = new Thickness(1);
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+
+        if (_bypassUnsavedPrompt)
+        {
+            return;
+        }
+
+        _viewModel.NormalizeWarningMinutesText();
+        if (!_viewModel.HasUnsavedChanges)
+        {
+            return;
+        }
+
+        var dialog = new ConfirmChangesDialog(this);
+        _ = dialog.ShowDialog();
+
+        switch (dialog.Choice)
+        {
+            case UnsavedChangesChoice.Save:
+                _bypassUnsavedPrompt = true;
+                _viewModel.Save();
+                break;
+
+            case UnsavedChangesChoice.Discard:
+                _bypassUnsavedPrompt = true;
+                break;
+
+            default:
+                e.Cancel = true;
+                break;
+        }
+    }
+
+    private void OnSettingsPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (SettingsScrollViewer.ScrollableHeight <= 0)
+        {
+            return;
+        }
+
+        e.Handled = true;
+
+        if (!_isSmoothScrolling)
+        {
+            _targetScrollOffset = SettingsScrollViewer.VerticalOffset;
+            _isSmoothScrolling = true;
+            CompositionTarget.Rendering += OnSmoothScrollRendering;
+        }
+
+        double scaledDelta = e.Delta * TouchpadWheelScale;
+        _targetScrollOffset = Math.Clamp(
+            _targetScrollOffset - scaledDelta,
+            0.0,
+            SettingsScrollViewer.ScrollableHeight);
+    }
+
+    private void OnSmoothScrollRendering(object? sender, EventArgs e)
+    {
+        double current = SettingsScrollViewer.VerticalOffset;
+        double remaining = _targetScrollOffset - current;
+
+        if (Math.Abs(remaining) <= ScrollSnapThreshold)
+        {
+            SettingsScrollViewer.ScrollToVerticalOffset(_targetScrollOffset);
+            StopSmoothScrolling();
+            return;
+        }
+
+        SettingsScrollViewer.ScrollToVerticalOffset(current + (remaining * ScrollEaseFactor));
+    }
+
+    private void StopSmoothScrolling()
+    {
+        if (_isSmoothScrolling)
+        {
+            _isSmoothScrolling = false;
+            CompositionTarget.Rendering -= OnSmoothScrollRendering;
+        }
+    }
+
+    private void OnWarningMinutesPreviewTextInput(object sender, TextCompositionEventArgs e)
+    {
+        e.Handled = !IsDigitsOnly(e.Text);
+    }
+
+    private void OnWarningMinutesPasting(object sender, DataObjectPastingEventArgs e)
+    {
+        if (e.DataObject.GetDataPresent(DataFormats.UnicodeText) &&
+            e.DataObject.GetData(DataFormats.UnicodeText) is string pasted &&
+            IsDigitsOnly(pasted.Trim()))
+        {
+            return;
+        }
+
+        e.CancelCommand();
+    }
+
+    private void OnWarningMinutesLostFocus(object sender, RoutedEventArgs e)
+    {
+        _viewModel.NormalizeWarningMinutesText();
+    }
+
+    private static bool IsDigitsOnly(string? text) =>
+        !string.IsNullOrEmpty(text) && text.All(char.IsAsciiDigit);
+
+    private void OnCloseRequested(object? sender, EventArgs e)
+    {
+        Close();
+    }
+
+    private void OnSettingsPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            Close();
+        }
+    }
+
+    private void OnSettingsClosed(object? sender, EventArgs e)
+    {
+        StopSmoothScrolling();
+        _viewModel.CloseRequested -= OnCloseRequested;
+        PreviewKeyDown -= OnSettingsPreviewKeyDown;
+        Closed -= OnSettingsClosed;
+    }
+}

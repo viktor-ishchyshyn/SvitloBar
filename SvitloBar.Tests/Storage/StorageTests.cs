@@ -153,7 +153,7 @@ public sealed class StorageTests : IDisposable
         var duplicateId = Guid.NewGuid();
         var settings = new AppSettings
         {
-            OutageWarningMinutes = 45, // Invalid -> should clamp to 15.
+            OutageWarningMinutes = 999, // Out of 1..120 range -> resets to default 15.
             HostMode = (StatusHostMode)999,
             CustomSoundPath = "   ",
             Profiles =
@@ -174,5 +174,10 @@ public sealed class StorageTests : IDisposable
         Assert.Equal(1, settings.Profiles.Count(p => p.IsPrimary));
         Assert.True(settings.Profiles[0].IsPrimary);
         Assert.False(settings.Profiles[1].IsPrimary);
+
+        // Custom warning lead time within 1..120 is preserved cleanly.
+        settings.OutageWarningMinutes = 45;
+        settings.Normalize();
+        Assert.Equal(45, settings.OutageWarningMinutes);
     }
 }

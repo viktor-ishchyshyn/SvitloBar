@@ -33,7 +33,7 @@ public sealed class LocationCardViewModel
     /// <summary>Subgroup identifier (e.g. <c>1.1</c>).</summary>
     public string GroupId { get; init; } = string.Empty;
 
-    /// <summary>Localized subgroup pill text (e.g. <c>Черга 1.1</c>).</summary>
+    /// <summary>Localized subgroup pill text (e.g. queue number).</summary>
     public string GroupBadgeText { get; init; } = string.Empty;
 
     /// <summary>Current effective power status.</summary>
@@ -57,10 +57,10 @@ public sealed class LocationCardViewModel
     /// <summary>Prominent hero interval or status display (e.g. <c>19:00 – 21:00</c>).</summary>
     public string HeroIntervalText { get; init; } = string.Empty;
 
-    /// <summary>Caption describing the upcoming transition (e.g. <c>Відключення о 19:00</c>).</summary>
+    /// <summary>Localized caption describing the upcoming transition.</summary>
     public string HeroNextEventCaption { get; init; } = string.Empty;
 
-    /// <summary>Prominent countdown text (e.g. <c>Через 1 год 20 хв</c>).</summary>
+    /// <summary>Localized prominent countdown text.</summary>
     public string HeroCountdownText { get; init; } = string.Empty;
 
     /// <summary>Indicates whether the hero sub-row (next event caption or countdown) has content to display.</summary>
@@ -116,11 +116,9 @@ public sealed class LocationCardViewModel
         if (snapshot.CurrentStatus == PowerStatus.Outage && snapshot.CurrentInterval is not null)
         {
             heroInterval = snapshot.CurrentInterval.FormatTimeRange();
-            if (snapshot.NextEventTimeKyiv.HasValue &&
-                snapshot.NextEventState.HasValue &&
-                snapshot.TimeUntilNextEvent.HasValue)
+            heroCaption = UiStrings.HeroLabelCurrentOutage;
+            if (snapshot.TimeUntilNextEvent.HasValue)
             {
-                heroCaption = FormatNextEventCaption(snapshot.NextEventState.Value, snapshot.NextEventTimeKyiv.Value);
                 heroCountdown = UiStrings.Format(
                     nameof(UiStrings.FlyoutCountdownInFormat),
                     StatusPresentationBuilder.FormatDuration(snapshot.TimeUntilNextEvent.Value));
@@ -134,7 +132,7 @@ public sealed class LocationCardViewModel
                 ? snapshot.NextOutageInterval.FormatTimeRange()
                 : snapshot.CurrentInterval?.FormatTimeRange() ?? statusText;
 
-            heroCaption = FormatNextEventCaption(snapshot.NextEventState.Value, snapshot.NextEventTimeKyiv.Value);
+            heroCaption = GetHeroEyebrowLabel(snapshot.NextEventState.Value);
             heroCountdown = UiStrings.Format(
                 nameof(UiStrings.FlyoutCountdownInFormat),
                 StatusPresentationBuilder.FormatDuration(snapshot.TimeUntilNextEvent.Value));
@@ -223,14 +221,13 @@ public sealed class LocationCardViewModel
             : UiStrings.Format(nameof(UiStrings.FlyoutUpdatedAtFormat), kyivTime);
     }
 
-    private static string FormatNextEventCaption(SlotState nextState, DateTime nextEventTimeKyiv)
+    private static string GetHeroEyebrowLabel(SlotState nextState) => nextState switch
     {
-        string time = nextEventTimeKyiv.ToString("HH:mm", CultureInfo.InvariantCulture);
-        return UiStrings.Format(
-            nameof(UiStrings.FlyoutNextEventPrefixFormat),
-            GetNextEventLabel(nextState),
-            time);
-    }
+        SlotState.Outage => UiStrings.HeroLabelNextOutage,
+        SlotState.Possible => UiStrings.HeroLabelPossiblePower,
+        SlotState.PowerOn => UiStrings.HeroLabelExpectedPower,
+        _ => string.Empty
+    };
 
     private static string GetNextEventLabel(SlotState state) => state switch
     {

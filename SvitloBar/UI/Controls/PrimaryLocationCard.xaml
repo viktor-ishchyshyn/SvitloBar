@@ -113,7 +113,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Subgroup pill badge (e.g. Черга 1.1) -->
+                <!-- Subgroup pill badge -->
                 <Border Grid.Column="0"
                         Background="{StaticResource PillSurfaceBrush}"
                         BorderBrush="{StaticResource SubtleBorderBrush}"
@@ -226,44 +226,40 @@
                        FontSize="11.5" />
         </Border>
 
-        <!-- Full-Width Centered Hero Status / Interval Block (never truncated with ellipsis) -->
-        <StackPanel HorizontalAlignment="Stretch" Margin="0,16,0,2">
+        <!-- Full-Width Centered Hero Block: Eyebrow label -> Large interval -> Countdown pill -->
+        <StackPanel HorizontalAlignment="Stretch" Margin="0,15,0,2">
+            <TextBlock Text="{Binding HeroNextEventCaption}"
+                       Visibility="{Binding HeroNextEventCaption, Converter={StaticResource StringNotEmptyToVis}}"
+                       Foreground="{StaticResource SecondaryTextBrush}"
+                       FontFamily="{StaticResource AppFontFamily}"
+                       FontSize="12"
+                       HorizontalAlignment="Center"
+                       TextAlignment="Center"
+                       Margin="0,0,0,3" />
+
             <TextBlock Text="{Binding HeroIntervalText}"
                        Foreground="{StaticResource PrimaryTextBrush}"
                        FontFamily="{StaticResource DisplayFontFamily}"
-                       FontSize="23"
+                       FontSize="24"
                        FontWeight="SemiBold"
                        HorizontalAlignment="Center"
                        TextAlignment="Center"
                        TextWrapping="Wrap" />
 
-            <StackPanel Orientation="Horizontal"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        Visibility="{Binding HasHeroSubline, Converter={StaticResource BoolToVis}}"
-                        Margin="0,6,0,0">
-                <TextBlock Text="{Binding HeroNextEventCaption}"
-                           Visibility="{Binding HeroNextEventCaption, Converter={StaticResource StringNotEmptyToVis}}"
-                           Foreground="{StaticResource SecondaryTextBrush}"
+            <Border Visibility="{Binding HeroCountdownText, Converter={StaticResource StringNotEmptyToVis}}"
+                    Background="{StaticResource PillSurfaceBrush}"
+                    BorderBrush="{StaticResource SurfaceBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="9,3"
+                    HorizontalAlignment="Center"
+                    Margin="0,7,0,0">
+                <TextBlock Text="{Binding HeroCountdownText}"
+                           Foreground="{StaticResource PrimaryTextBrush}"
                            FontFamily="{StaticResource AppFontFamily}"
-                           FontSize="12.5"
-                           VerticalAlignment="Center"
-                           Margin="0,0,8,0" />
-
-                <Border Visibility="{Binding HeroCountdownText, Converter={StaticResource StringNotEmptyToVis}}"
-                        Background="{StaticResource PillSurfaceBrush}"
-                        BorderBrush="{StaticResource SurfaceBorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="6"
-                        Padding="8,2.5"
-                        VerticalAlignment="Center">
-                    <TextBlock Text="{Binding HeroCountdownText}"
-                               Foreground="{StaticResource PrimaryTextBrush}"
-                               FontFamily="{StaticResource AppFontFamily}"
-                               FontSize="12"
-                               FontWeight="SemiBold" />
-                </Border>
-            </StackPanel>
+                           FontSize="12"
+                           FontWeight="SemiBold" />
+            </Border>
         </StackPanel>
 
         <!-- Subtle Hairline Divider before Timelines -->

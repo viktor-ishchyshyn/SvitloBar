@@ -27,10 +27,10 @@ public sealed class TimelineSegmentViewModel : ObservableObject
     /// <summary>Formatted single half-hour slot range (e.g. <c>19:30 – 20:00</c>).</summary>
     public string SlotRangeText { get; }
 
-    /// <summary>Localized Ukrainian state description (e.g. <c>Планове відключення</c>).</summary>
+    /// <summary>Localized state description for timeline tooltips.</summary>
     public string StateLabel { get; }
 
-    /// <summary>Complete hover tooltip string (e.g. <c>19:00 – 21:00 · Планове відключення</c>).</summary>
+    /// <summary>Complete localized hover tooltip string.</summary>
     public string TooltipText { get; }
 
     /// <summary>Whether this segment is the first half-hour slot of the day (00:00–00:30).</summary>

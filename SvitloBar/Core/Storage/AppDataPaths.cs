@@ -28,6 +28,16 @@ public sealed class AppDataPaths
     public string SettingsFilePath => Path.Combine(BaseDirectory, "settings.json");
 
     /// <summary>
+    /// Full path to the extracted default alert chime audio file (<c>default-alert.wav</c>) for single-file execution.
+    /// </summary>
+    public string DefaultAlertSoundFilePath => Path.Combine(BaseDirectory, "default-alert.wav");
+
+    /// <summary>
+    /// Full path to the extracted PNG application logo (<c>toast-logo.png</c>) referenced by Windows Toast notifications.
+    /// </summary>
+    public string ToastLogoFilePath => Path.Combine(BaseDirectory, "toast-logo.png");
+
+    /// <summary>
     /// Initializes a new <see cref="AppDataPaths"/> pointing to the default <c>%LocalAppData%\SvitloBar\</c> folder.
     /// </summary>
     public AppDataPaths()
