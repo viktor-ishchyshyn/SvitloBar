@@ -100,10 +100,11 @@ public sealed class SettingsViewModelTests
         Assert.False(vm.IsEditingProfile);
         Assert.Equal("Дім", vm.Profiles[0].Label);
 
-        // Switch primary to Lviv 2.2 and delete Kyiv 60.1.
+        // Switch primary to Lviv 2.2 (moves it to index 0) and delete Kyiv 60.1 (now at index 2).
         vm.SetPrimaryProfileCommand.Execute(vm.Profiles[1]);
-        Assert.False(vm.Profiles[0].IsPrimary);
-        Assert.True(vm.Profiles[1].IsPrimary);
+        Assert.True(vm.Profiles[0].IsPrimary);
+        Assert.Equal("2.2", vm.Profiles[0].GroupId);
+        Assert.False(vm.Profiles[1].IsPrimary);
 
         vm.DeleteProfileCommand.Execute(vm.Profiles[2]);
         Assert.Equal(2, vm.Profiles.Count);
@@ -231,6 +232,7 @@ public sealed class SettingsViewModelTests
                 host.Children.Add(new ComboBox { Style = (Style)theme["FluentComboBoxStyle"], ItemsSource = new[] { "1.1", "1.2" }, SelectedIndex = 0 });
                 host.Children.Add(new Button { Style = (Style)theme["FluentPrimaryButtonStyle"], Content = "Save" });
                 host.Children.Add(new Button { Style = (Style)theme["FluentSecondaryButtonStyle"], Content = "Cancel" });
+                host.Children.Add(new Button { Style = (Style)theme["FluentLocationActionButtonStyle"], Content = "Add" });
                 host.Children.Add(new Button { Style = (Style)theme["FluentDangerIconButtonStyle"] });
 
                 host.Measure(new Size(480, double.PositiveInfinity));
@@ -253,5 +255,101 @@ public sealed class SettingsViewModelTests
         staThread.Start();
         Assert.True(staThread.Join(TimeSpan.FromSeconds(5)), "STA Settings theme style test timed out.");
         Assert.Null(threadError);
+    }
+
+    [Fact]
+    public void ReorderingSecondaryProfiles_KeepsPrimaryFirstUpdatesCanMoveStatesAndMarksDirty()
+    {
+        var feed = BuildMultiRegionFeed();
+        var p1 = new LocationProfile { Label = "Дім", RegionId = "lvivska-oblast", GroupId = "1.1", IsPrimary = true };
+        var p2 = new LocationProfile { Label = "Офіс", RegionId = "lvivska-oblast", GroupId = "2.2", IsPrimary = false };
+        var p3 = new LocationProfile { Label = "Київ", RegionId = "kyiv", GroupId = "10.1", IsPrimary = false };
+        var p4 = new LocationProfile { Label = "Тернопіль", RegionId = "ternopilska-oblast", GroupId = "3.1", IsPrimary = false };
+
+        var initial = new AppSettings { Profiles = [p1, p2, p3, p4] };
+        initial.Normalize();
+
+        AppSettings? saved = null;
+        var vm = new SettingsViewModel(initial, feed, s => saved = s);
+
+        Assert.False(vm.HasUnsavedChanges);
+        Assert.Equal(["1.1", "2.2", "10.1", "3.1"], vm.Profiles.Select(p => p.GroupId).ToArray());
+
+        // Primary cannot move; first secondary cannot move up; last secondary cannot move down.
+        Assert.False(vm.Profiles[0].CanMoveUp);
+        Assert.False(vm.Profiles[0].CanMoveDown);
+        Assert.False(vm.Profiles[1].CanMoveUp);
+        Assert.True(vm.Profiles[1].CanMoveDown);
+        Assert.True(vm.Profiles[2].CanMoveUp);
+        Assert.True(vm.Profiles[2].CanMoveDown);
+        Assert.True(vm.Profiles[3].CanMoveUp);
+        Assert.False(vm.Profiles[3].CanMoveDown);
+
+        // Move last secondary ("3.1") up -> swaps with "10.1" and marks HasUnsavedChanges = true.
+        vm.MoveProfileUpCommand.Execute(vm.Profiles[3]);
+        Assert.True(vm.HasUnsavedChanges);
+        Assert.Equal(["1.1", "2.2", "3.1", "10.1"], vm.Profiles.Select(p => p.GroupId).ToArray());
+
+        // Move first secondary ("2.2") down -> swaps with "3.1".
+        vm.MoveProfileDownCommand.Execute(vm.Profiles[1]);
+        Assert.Equal(["1.1", "3.1", "2.2", "10.1"], vm.Profiles.Select(p => p.GroupId).ToArray());
+        Assert.False(vm.Profiles[1].CanMoveUp);
+        Assert.False(vm.Profiles[3].CanMoveDown);
+
+        // Promoting "2.2" to Primary moves it to index 0 while preserving order of remaining secondaries.
+        vm.SetPrimaryProfileCommand.Execute(vm.Profiles[2]);
+        Assert.Equal(["2.2", "1.1", "3.1", "10.1"], vm.Profiles.Select(p => p.GroupId).ToArray());
+        Assert.True(vm.Profiles[0].IsPrimary);
+        Assert.False(vm.Profiles[0].CanMoveUp);
+        Assert.False(vm.Profiles[0].CanMoveDown);
+        Assert.False(vm.Profiles[1].CanMoveUp);
+        Assert.True(vm.Profiles[1].CanMoveDown);
+
+        vm.SaveCommand.Execute(null);
+        Assert.NotNull(saved);
+        Assert.Equal(["2.2", "1.1", "3.1", "10.1"], saved.Profiles.Select(p => p.GroupId).ToArray());
+    }
+
+    [Fact]
+    public void ActiveLocationEdit_TrackedInHasUnsavedChangesAndAutoAppliedOnSave()
+    {
+        var feed = BuildMultiRegionFeed();
+        var primary = new LocationProfile { Label = "Дім", RegionId = "lvivska-oblast", GroupId = "1.1", IsPrimary = true };
+        var secondary = new LocationProfile { Label = "Офіс", RegionId = "lvivska-oblast", GroupId = "2.2", IsPrimary = false };
+        var initial = new AppSettings { Profiles = [primary, secondary] };
+        initial.Normalize();
+
+        AppSettings? saved = null;
+        bool closed = false;
+        var vm = new SettingsViewModel(initial, feed, s => saved = s);
+        vm.CloseRequested += (_, _) => closed = true;
+
+        Assert.False(vm.HasUnsavedChanges);
+
+        // Begin editing primary without changing anything yet -> still clean.
+        vm.BeginEditProfileCommand.Execute(vm.Profiles[0]);
+        Assert.True(vm.IsEditingProfile);
+        Assert.False(vm.HasUnsavedChanges);
+
+        // Changing editor label immediately marks HasUnsavedChanges = true even before clicking Update.
+        vm.EditorLabel = "Квартира";
+        Assert.True(vm.HasUnsavedChanges);
+
+        // Editing into a duplicate (lvivska-oblast, 2.2) blocks Save and surfaces ValidationMessage.
+        vm.SelectedGroup = "2.2";
+        Assert.False(vm.Save());
+        Assert.Null(saved);
+        Assert.Equal(UiStrings.SettingsDuplicateProfileWarning, vm.ValidationMessage);
+
+        // Fixing subgroup to valid 1.2 and clicking Save auto-applies the active edit without needing Update click.
+        vm.SelectedGroup = "1.2";
+        vm.SaveCommand.Execute(null);
+
+        Assert.True(closed);
+        Assert.False(vm.IsEditingProfile);
+        Assert.False(vm.HasUnsavedChanges);
+        Assert.NotNull(saved);
+        Assert.Equal("Квартира", saved.Profiles[0].Label);
+        Assert.Equal("1.2", saved.Profiles[0].GroupId);
     }
 }

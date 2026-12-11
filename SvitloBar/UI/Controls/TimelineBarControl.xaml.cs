@@ -166,6 +166,8 @@ public partial class TimelineBarControl : UserControl
                 radiusX: 2,
                 radiusY: 2);
         }
+
+        UpdateMarkerPosition();
     }
 
     private void UpdateBarClip()
@@ -181,16 +183,28 @@ public partial class TimelineBarControl : UserControl
 
     private void UpdateMarkerPosition()
     {
-        double width = BarHostGrid.ActualWidth;
-        if (width <= 0 || Timeline is null || !Timeline.ShowCurrentTimeMarker)
+        if (Timeline is null || !Timeline.ShowCurrentTimeMarker)
         {
             return;
         }
 
-        double markerWidth = CurrentTimeMarker.Width;
-        double x = (Math.Clamp(Timeline.CurrentTimeFraction, 0.0, 1.0) * width) - (markerWidth / 2.0);
-        x = Math.Clamp(x, 0.0, Math.Max(0.0, width - markerWidth));
-        Canvas.SetLeft(CurrentTimeMarker, x);
+        double fraction = Math.Clamp(Timeline.CurrentTimeFraction, 0.0, 1.0);
+
+        double fullWidth = BarHostGrid.ActualWidth;
+        if (fullWidth > 0)
+        {
+            double markerWidth = CurrentTimeMarker.Width;
+            double x = (fraction * fullWidth) - (markerWidth / 2.0);
+            Canvas.SetLeft(CurrentTimeMarker, Math.Clamp(x, 0.0, Math.Max(0.0, fullWidth - markerWidth)));
+        }
+
+        double compactWidth = CompactBarHost.ActualWidth;
+        if (compactWidth > 0)
+        {
+            double compactMarkerWidth = CompactCurrentTimeMarker.Width;
+            double x = (fraction * compactWidth) - (compactMarkerWidth / 2.0);
+            Canvas.SetLeft(CompactCurrentTimeMarker, Math.Clamp(x, 0.0, Math.Max(0.0, compactWidth - compactMarkerWidth)));
+        }
     }
 
     private void UpdateHourScalePositions()

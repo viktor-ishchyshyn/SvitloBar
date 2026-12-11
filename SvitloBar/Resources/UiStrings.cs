@@ -210,6 +210,12 @@ public static class UiStrings
     /// <summary>Tooltip for deleting a location profile.</summary>
     public static string SettingsDeleteLocationTooltip => Get(nameof(SettingsDeleteLocationTooltip));
 
+    /// <summary>Tooltip for moving a secondary location profile up in the list.</summary>
+    public static string SettingsMoveUpTooltip => Get(nameof(SettingsMoveUpTooltip));
+
+    /// <summary>Tooltip for moving a secondary location profile down in the list.</summary>
+    public static string SettingsMoveDownTooltip => Get(nameof(SettingsMoveDownTooltip));
+
     /// <summary>Validation message shown when attempting to add a duplicate region+group pair.</summary>
     public static string SettingsDuplicateProfileWarning => Get(nameof(SettingsDuplicateProfileWarning));
 

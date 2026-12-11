@@ -221,8 +221,32 @@
                                                                Margin="0,2,0,0" />
                                                 </StackPanel>
 
-                                                <!-- Row Action Buttons: Edit & Delete -->
+                                                <!-- Row Action Buttons: Move Up/Down (secondary only), Edit & Delete -->
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Button Style="{StaticResource FluentCompactIconButtonStyle}"
+                                                            Command="{Binding DataContext.MoveProfileUpCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"
+                                                            IsEnabled="{Binding CanMoveUp}"
+                                                            Visibility="{Binding IsPrimary, Converter={StaticResource InverseBoolToVis}}"
+                                                            ToolTip="{loc:Loc SettingsMoveUpTooltip}"
+                                                            Margin="0,0,2,0">
+                                                        <TextBlock Text="&#xE70E;"
+                                                                   FontFamily="{StaticResource IconFontFamily}"
+                                                                   FontSize="10.5" />
+                                                    </Button>
+
+                                                    <Button Style="{StaticResource FluentCompactIconButtonStyle}"
+                                                            Command="{Binding DataContext.MoveProfileDownCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"
+                                                            IsEnabled="{Binding CanMoveDown}"
+                                                            Visibility="{Binding IsPrimary, Converter={StaticResource InverseBoolToVis}}"
+                                                            ToolTip="{loc:Loc SettingsMoveDownTooltip}"
+                                                            Margin="0,0,4,0">
+                                                        <TextBlock Text="&#xE70D;"
+                                                                   FontFamily="{StaticResource IconFontFamily}"
+                                                                   FontSize="10.5" />
+                                                    </Button>
+
                                                     <Button Style="{StaticResource FluentCompactIconButtonStyle}"
                                                             Command="{Binding DataContext.BeginEditProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                             CommandParameter="{Binding}"
@@ -300,7 +324,11 @@
                                     <TextBox Style="{StaticResource FluentTextBoxStyle}"
                                              Text="{Binding EditorLabel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                              Tag="{loc:Loc SettingsProfileLabelPlaceholder}"
-                                             Height="34" />
+                                             Height="34">
+                                        <TextBox.InputBindings>
+                                            <KeyBinding Key="Return" Command="{Binding AddOrUpdateProfileCommand}" />
+                                        </TextBox.InputBindings>
+                                    </TextBox>
                                 </StackPanel>
 
                                 <Grid Grid.Row="2" Grid.Column="2" VerticalAlignment="Bottom">
@@ -310,11 +338,10 @@
                                     </Grid.ColumnDefinitions>
 
                                     <Button Grid.Column="0"
-                                            Style="{StaticResource FluentSecondaryButtonStyle}"
+                                            Style="{StaticResource FluentLocationActionButtonStyle}"
                                             Command="{Binding AddOrUpdateProfileCommand}"
                                             Content="{Binding EditorPrimaryButtonText}"
-                                            Height="34"
-                                            Padding="10,0" />
+                                            Height="34" />
 
                                     <Button Grid.Column="1"
                                             Style="{StaticResource FluentCompactIconButtonStyle}"

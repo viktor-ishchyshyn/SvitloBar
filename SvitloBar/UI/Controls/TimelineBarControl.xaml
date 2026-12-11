@@ -92,25 +92,51 @@
                     IsHitTestVisible="False" />
         </StackPanel>
 
-        <!-- Compact 4px mini-timeline mode for secondary cards -->
-        <Grid x:Name="CompactBarSurface"
-              Height="4"
+        <!-- Compact 4px mini-timeline mode for secondary cards with proportional current-time marker -->
+        <Grid x:Name="CompactBarHost"
+              Height="10"
+              ClipToBounds="False"
               IsHitTestVisible="False"
               SizeChanged="OnCompactBarSizeChanged"
               Visibility="{Binding IsCompact, ElementName=RootControl, Converter={StaticResource BoolToVis}}">
-            <ItemsControl ItemsSource="{Binding Timeline.Segments, ElementName=RootControl}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <UniformGrid Rows="1" Columns="48" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Border Background="{Binding State, Converter={StaticResource SlotStateToBrush}}"
-                                Opacity="0.92" />
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <Grid x:Name="CompactBarSurface"
+                  Height="4"
+                  VerticalAlignment="Center">
+                <ItemsControl ItemsSource="{Binding Timeline.Segments, ElementName=RootControl}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Rows="1" Columns="48" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{Binding State, Converter={StaticResource SlotStateToBrush}}"
+                                    Opacity="0.92" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
+
+            <!-- Crisp white vertical current-time marker (Today only) -->
+            <Canvas x:Name="CompactMarkerCanvas"
+                    Height="10"
+                    ClipToBounds="False"
+                    IsHitTestVisible="False"
+                    Visibility="{Binding Timeline.ShowCurrentTimeMarker, ElementName=RootControl, Converter={StaticResource BoolToVis}}">
+                <Border x:Name="CompactCurrentTimeMarker"
+                        Width="2"
+                        Height="10"
+                        CornerRadius="1"
+                        Background="#FFFFFF"
+                        Canvas.Top="0">
+                    <Border.Effect>
+                        <DropShadowEffect Color="#000000"
+                                          BlurRadius="3"
+                                          ShadowDepth="0"
+                                          Opacity="0.80" />
+                    </Border.Effect>
+                </Border>
+            </Canvas>
         </Grid>
     </StackPanel>
 </UserControl>

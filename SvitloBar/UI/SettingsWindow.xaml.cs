@@ -110,8 +110,14 @@ public partial class SettingsWindow : Window
         switch (dialog.Choice)
         {
             case UnsavedChangesChoice.Save:
-                _bypassUnsavedPrompt = true;
-                _viewModel.Save();
+                if (_viewModel.Save())
+                {
+                    _bypassUnsavedPrompt = true;
+                }
+                else
+                {
+                    e.Cancel = true;
+                }
                 break;
 
             case UnsavedChangesChoice.Discard:

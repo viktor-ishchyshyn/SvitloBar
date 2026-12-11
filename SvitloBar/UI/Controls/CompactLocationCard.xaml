@@ -80,11 +80,11 @@
                 </StackPanel>
             </Grid>
 
-            <!-- Slim 4px mini-timeline -->
+            <!-- Slim 4px mini-timeline with current-time marker -->
             <controls:TimelineBarControl Timeline="{Binding TodayTimeline}"
                                          IsCompact="True"
                                          Visibility="{Binding HasTodayTimeline, Converter={StaticResource BoolToVis}}"
-                                         Margin="0,7,0,0" />
+                                         Margin="0,5,0,0" />
         </StackPanel>
     </Button>
 </UserControl>

@@ -30,6 +30,8 @@ public sealed class ProfileListItemViewModel : ObservableObject
     private string _groupId;
     private bool _isPrimary;
     private bool _isBeingEdited;
+    private bool _canMoveUp;
+    private bool _canMoveDown;
 
     /// <summary>Stable profile identifier.</summary>
     public Guid Id { get; }
@@ -94,6 +96,20 @@ public sealed class ProfileListItemViewModel : ObservableObject
     {
         get => _isBeingEdited;
         set => SetProperty(ref _isBeingEdited, value);
+    }
+
+    /// <summary>Whether this secondary profile can move up in the secondary locations list.</summary>
+    public bool CanMoveUp
+    {
+        get => _canMoveUp;
+        set => SetProperty(ref _canMoveUp, value);
+    }
+
+    /// <summary>Whether this secondary profile can move down in the secondary locations list.</summary>
+    public bool CanMoveDown
+    {
+        get => _canMoveDown;
+        set => SetProperty(ref _canMoveDown, value);
     }
 
     /// <summary>Primary display title (custom label if provided, otherwise region name).</summary>
@@ -201,6 +217,10 @@ public sealed class SettingsViewModel : ObservableObject
                 ValidationMessage = string.Empty;
                 SyncGroupsForSelectedRegion(preferredGroupId: null);
                 AddOrUpdateProfileCommand.RaiseCanExecuteChanged();
+                if (IsEditingProfile)
+                {
+                    NotifyDirtyStateChanged();
+                }
             }
         }
     }
@@ -215,6 +235,10 @@ public sealed class SettingsViewModel : ObservableObject
             {
                 ValidationMessage = string.Empty;
                 AddOrUpdateProfileCommand.RaiseCanExecuteChanged();
+                if (IsEditingProfile)
+                {
+                    NotifyDirtyStateChanged();
+                }
             }
         }
     }
@@ -223,7 +247,13 @@ public sealed class SettingsViewModel : ObservableObject
     public string EditorLabel
     {
         get => _editorLabel;
-        set => SetProperty(ref _editorLabel, value);
+        set
+        {
+            if (SetProperty(ref _editorLabel, value) && IsEditingProfile)
+            {
+                NotifyDirtyStateChanged();
+            }
+        }
     }
 
     /// <summary>Indicates whether the inline location editor is modifying an existing profile.</summary>
@@ -440,6 +470,12 @@ public sealed class SettingsViewModel : ObservableObject
     /// <summary>Marks the specified profile as the primary location.</summary>
     public RelayCommand SetPrimaryProfileCommand { get; }
 
+    /// <summary>Moves a secondary location profile one position higher.</summary>
+    public RelayCommand MoveProfileUpCommand { get; }
+
+    /// <summary>Moves a secondary location profile one position lower.</summary>
+    public RelayCommand MoveProfileDownCommand { get; }
+
     /// <summary>Removes the specified profile when more than one profile exists.</summary>
     public RelayCommand DeleteProfileCommand { get; }
 
@@ -486,6 +522,8 @@ public sealed class SettingsViewModel : ObservableObject
         BeginEditProfileCommand = new RelayCommand(ExecuteBeginEditProfile);
         CancelEditProfileCommand = new RelayCommand(CancelEditProfile);
         SetPrimaryProfileCommand = new RelayCommand(ExecuteSetPrimaryProfile);
+        MoveProfileUpCommand = new RelayCommand(ExecuteMoveProfileUp, CanExecuteMoveProfileUp);
+        MoveProfileDownCommand = new RelayCommand(ExecuteMoveProfileDown, CanExecuteMoveProfileDown);
         DeleteProfileCommand = new RelayCommand(ExecuteDeleteProfile, _ => CanDeleteProfile);
         DecreaseWarningMinutesCommand = new RelayCommand(
             () => OutageWarningMinutes = Math.Max(AppSettings.MinOutageWarningMinutes, OutageWarningMinutes - WarningMinutesStep),
@@ -556,14 +594,22 @@ public sealed class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// Persists all current edits without raising <see cref="CloseRequested"/> and updates the clean baseline.
+    /// Automatically applies any valid in-progress location edit before persisting.
     /// </summary>
-    public void Save()
+    /// <returns><c>true</c> if settings were saved; <c>false</c> if an active location edit failed validation.</returns>
+    public bool Save()
     {
+        if (IsEditingProfile && !TryApplyAddOrUpdateProfile())
+        {
+            return false;
+        }
+
         NormalizeWarningMinutesText();
         var updated = BuildUpdatedSettings();
         _saveSettingsAction(updated);
         _baselineSettings = CloneNormalized(updated);
         NotifyDirtyStateChanged();
+        return true;
     }
 
     /// <summary>
@@ -610,7 +656,8 @@ public sealed class SettingsViewModel : ObservableObject
             PopulateRegionOptions(feed, _baselineSettings.Profiles);
 
             Profiles.Clear();
-            foreach (var profile in _baselineSettings.Profiles)
+            // Always place the primary profile first while preserving the relative order of secondary profiles.
+            foreach (var profile in _baselineSettings.Profiles.OrderByDescending(p => p.IsPrimary))
             {
                 string displayName = AvailableRegions
                     .FirstOrDefault(r => r.RegionId.Equals(profile.RegionId, StringComparison.OrdinalIgnoreCase))
@@ -630,6 +677,7 @@ public sealed class SettingsViewModel : ObservableObject
             _suppressDirtyNotifications = false;
         }
 
+        UpdateProfileOrderStates();
         OnPropertyChanged(nameof(CanDeleteProfile));
         DeleteProfileCommand.RaiseCanExecuteChanged();
         OnPropertyChanged(nameof(HasUnsavedChanges));
@@ -740,10 +788,15 @@ public sealed class SettingsViewModel : ObservableObject
 
     private void AddOrUpdateProfile()
     {
+        _ = TryApplyAddOrUpdateProfile();
+    }
+
+    private bool TryApplyAddOrUpdateProfile()
+    {
         if (SelectedRegion is null || string.IsNullOrWhiteSpace(SelectedGroup))
         {
             ValidationMessage = UiStrings.SettingsValidationSelectRegionGroup;
-            return;
+            return false;
         }
 
         string regionId = SelectedRegion.RegionId.Trim();
@@ -759,7 +812,7 @@ public sealed class SettingsViewModel : ObservableObject
         if (isDuplicate)
         {
             ValidationMessage = UiStrings.SettingsDuplicateProfileWarning;
-            return;
+            return false;
         }
 
         ValidationMessage = string.Empty;
@@ -777,7 +830,7 @@ public sealed class SettingsViewModel : ObservableObject
 
             CancelEditProfile();
             NotifyDirtyStateChanged();
-            return;
+            return true;
         }
 
         var added = new ProfileListItemViewModel(
@@ -791,9 +844,11 @@ public sealed class SettingsViewModel : ObservableObject
         Profiles.Add(added);
         EditorLabel = string.Empty;
 
+        UpdateProfileOrderStates();
         OnPropertyChanged(nameof(CanDeleteProfile));
         DeleteProfileCommand.RaiseCanExecuteChanged();
         NotifyDirtyStateChanged();
+        return true;
     }
 
     private void ExecuteBeginEditProfile(object? parameter)
@@ -843,6 +898,7 @@ public sealed class SettingsViewModel : ObservableObject
 
         OnPropertyChanged(nameof(IsEditingProfile));
         OnPropertyChanged(nameof(EditorPrimaryButtonText));
+        NotifyDirtyStateChanged();
     }
 
     private void ExecuteSetPrimaryProfile(object? parameter)
@@ -858,6 +914,76 @@ public sealed class SettingsViewModel : ObservableObject
             item.IsPrimary = item.Id == target.Id;
         }
 
+        int targetIndex = Profiles.IndexOf(target);
+        if (targetIndex > 0)
+        {
+            // Keep primary location pinned at index 0 while preserving the relative order of the rest.
+            Profiles.Move(targetIndex, 0);
+        }
+
+        UpdateProfileOrderStates();
+        NotifyDirtyStateChanged();
+    }
+
+    private bool CanExecuteMoveProfileUp(object? parameter)
+    {
+        var target = ResolveProfile(parameter);
+        if (target is null || target.IsPrimary)
+        {
+            return false;
+        }
+
+        int index = Profiles.IndexOf(target);
+        return index > 1;
+    }
+
+    private void ExecuteMoveProfileUp(object? parameter)
+    {
+        var target = ResolveProfile(parameter);
+        if (target is null || target.IsPrimary)
+        {
+            return;
+        }
+
+        int index = Profiles.IndexOf(target);
+        if (index <= 1)
+        {
+            return;
+        }
+
+        Profiles.Move(index, index - 1);
+        UpdateProfileOrderStates();
+        NotifyDirtyStateChanged();
+    }
+
+    private bool CanExecuteMoveProfileDown(object? parameter)
+    {
+        var target = ResolveProfile(parameter);
+        if (target is null || target.IsPrimary)
+        {
+            return false;
+        }
+
+        int index = Profiles.IndexOf(target);
+        return index >= 1 && index < Profiles.Count - 1;
+    }
+
+    private void ExecuteMoveProfileDown(object? parameter)
+    {
+        var target = ResolveProfile(parameter);
+        if (target is null || target.IsPrimary)
+        {
+            return;
+        }
+
+        int index = Profiles.IndexOf(target);
+        if (index < 1 || index >= Profiles.Count - 1)
+        {
+            return;
+        }
+
+        Profiles.Move(index, index + 1);
+        UpdateProfileOrderStates();
         NotifyDirtyStateChanged();
     }
 
@@ -887,9 +1013,23 @@ public sealed class SettingsViewModel : ObservableObject
             Profiles[0].IsPrimary = true;
         }
 
+        UpdateProfileOrderStates();
         OnPropertyChanged(nameof(CanDeleteProfile));
         DeleteProfileCommand.RaiseCanExecuteChanged();
         NotifyDirtyStateChanged();
+    }
+
+    private void UpdateProfileOrderStates()
+    {
+        for (int i = 0; i < Profiles.Count; i++)
+        {
+            var item = Profiles[i];
+            item.CanMoveUp = !item.IsPrimary && i > 1;
+            item.CanMoveDown = !item.IsPrimary && i >= 1 && i < Profiles.Count - 1;
+        }
+
+        MoveProfileUpCommand.RaiseCanExecuteChanged();
+        MoveProfileDownCommand.RaiseCanExecuteChanged();
     }
 
     private void ExecuteBrowseSound()
@@ -903,8 +1043,10 @@ public sealed class SettingsViewModel : ObservableObject
 
     private void SaveAndClose()
     {
-        Save();
-        CloseRequested?.Invoke(this, EventArgs.Empty);
+        if (Save())
+        {
+            CloseRequested?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     private void NotifyDirtyStateChanged()
@@ -915,11 +1057,38 @@ public sealed class SettingsViewModel : ObservableObject
         }
     }
 
+    private bool HasPendingEditorEdits()
+    {
+        if (!_editingProfileId.HasValue)
+        {
+            return false;
+        }
+
+        var edited = Profiles.FirstOrDefault(p => p.Id == _editingProfileId.Value);
+        if (edited is null)
+        {
+            return false;
+        }
+
+        string currentLabel = EditorLabel.Trim();
+        string currentRegionId = SelectedRegion?.RegionId.Trim() ?? string.Empty;
+        string currentGroupId = SelectedGroup?.Trim() ?? string.Empty;
+
+        return !string.Equals(currentLabel, edited.Label.Trim(), StringComparison.Ordinal) ||
+               !string.Equals(currentRegionId, edited.RegionId.Trim(), StringComparison.OrdinalIgnoreCase) ||
+               !string.Equals(currentGroupId, edited.GroupId.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
     private bool ComputeHasUnsavedChanges()
     {
         if (_baselineSettings is null)
         {
             return false;
+        }
+
+        if (HasPendingEditorEdits())
+        {
+            return true;
         }
 
         var current = BuildUpdatedSettings();
@@ -962,7 +1131,10 @@ public sealed class SettingsViewModel : ObservableObject
     {
         var clone = new AppSettings
         {
-            Profiles = source.Profiles.Select(p => p with { }).ToList(),
+            Profiles = source.Profiles
+                .OrderByDescending(p => p.IsPrimary)
+                .Select(p => p with { })
+                .ToList(),
             SecondaryCardsExpanded = source.SecondaryCardsExpanded,
             FlyoutPinned = source.FlyoutPinned,
             OutageWarningEnabled = source.OutageWarningEnabled,
