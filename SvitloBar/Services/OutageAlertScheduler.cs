@@ -272,11 +272,17 @@ public sealed class OutageAlertScheduler
 
     private static string FormatChangeLocationTitle(ScheduleChangeEvent change)
     {
-        string regionName = !string.IsNullOrWhiteSpace(change.RegionNameUa)
-            ? change.RegionNameUa
-            : !string.IsNullOrWhiteSpace(change.RegionNameEn)
+        string regionName = UiStrings.IsEnglish
+            ? (!string.IsNullOrWhiteSpace(change.RegionNameEn)
                 ? change.RegionNameEn
-                : change.Profile.RegionId;
+                : !string.IsNullOrWhiteSpace(change.RegionNameUa)
+                    ? change.RegionNameUa
+                    : change.Profile.RegionId)
+            : (!string.IsNullOrWhiteSpace(change.RegionNameUa)
+                ? change.RegionNameUa
+                : !string.IsNullOrWhiteSpace(change.RegionNameEn)
+                    ? change.RegionNameEn
+                    : change.Profile.RegionId);
 
         return string.IsNullOrWhiteSpace(change.Profile.Label)
             ? $"{regionName} ({change.Profile.GroupId})"

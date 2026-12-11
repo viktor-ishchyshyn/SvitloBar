@@ -4,6 +4,7 @@ using SvitloBar.Core.Models;
 using SvitloBar.Core.Scheduling;
 using SvitloBar.Core.Storage;
 using SvitloBar.Hosts;
+using SvitloBar.Resources;
 
 namespace SvitloBar.Services;
 
@@ -160,8 +161,9 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
 
         _started = true;
 
-        // 1. Load settings and perform first-run autostart registration.
+        // 1. Load settings, apply preferred UI language, and perform first-run autostart registration.
         CurrentSettings = _settingsStore.Load();
+        UiStrings.ApplyLanguage(CurrentSettings.Language);
         if (!CurrentSettings.FirstRunCompleted)
         {
             CurrentSettings.AutostartEnabled = true;
@@ -244,15 +246,16 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
         TryApplyAutostart(updatedSettings.AutostartEnabled);
         _settingsStore.Save(updatedSettings);
         CurrentSettings = updatedSettings;
+        UiStrings.ApplyLanguage(updatedSettings.Language);
 
-        if (_statusHost is StatusHostManager hostManager)
+        DispatchToUiSafely(() =>
         {
-            DispatchToUiSafely(() =>
+            _lastDispatchedPresentation = null;
+            if (_statusHost is StatusHostManager hostManager)
             {
-                _lastDispatchedPresentation = null;
                 hostManager.SwitchMode(updatedSettings.HostMode);
-            });
-        }
+            }
+        });
 
         RefreshEvaluationAndHost();
     }

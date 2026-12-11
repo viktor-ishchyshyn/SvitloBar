@@ -138,6 +138,9 @@ public sealed class ProfileListItemViewModel : ObservableObject
         _isPrimary = isPrimary;
     }
 
+    /// <summary>Notifies bindings to re-evaluate localized badge text after a live language switch.</summary>
+    public void RefreshLocalizedText() => OnPropertyChanged(nameof(GroupBadgeText));
+
     /// <summary>Converts this row back into a persisted <see cref="LocationProfile"/>.</summary>
     public LocationProfile ToModel() => new()
     {
@@ -164,10 +167,12 @@ public sealed class SettingsViewModel : ObservableObject
     ];
 
     private AppSettings _baselineSettings;
+    private ScheduleFeed? _latestFeed;
     private readonly Action<AppSettings> _saveSettingsAction;
     private readonly Action<bool, string?>? _testNotificationAction;
     private readonly Func<string?>? _browseSoundFileAction;
     private readonly Action<AppThemeMode>? _previewThemeAction;
+    private readonly Action<AppLanguage>? _previewLanguageAction;
 
     private RegionOption? _selectedRegion;
     private string? _selectedGroup;
@@ -187,6 +192,7 @@ public sealed class SettingsViewModel : ObservableObject
     private bool _autostartEnabled;
     private StatusHostMode _hostMode = StatusHostMode.TrayIcon;
     private AppThemeMode _themeMode = AppThemeMode.System;
+    private AppLanguage _language = AppLanguage.Ukrainian;
 
     /// <summary>
     /// Raised when the Settings window should close (after saving or canceling).
@@ -563,6 +569,53 @@ public sealed class SettingsViewModel : ObservableObject
         }
     }
 
+    /// <summary>Selected UI display language (Ukrainian default, or English).</summary>
+    public AppLanguage Language
+    {
+        get => _language;
+        set
+        {
+            AppLanguage normalized = Enum.IsDefined(value) ? value : AppLanguage.Ukrainian;
+            if (SetProperty(ref _language, normalized))
+            {
+                OnPropertyChanged(nameof(IsUkrainianLanguage));
+                OnPropertyChanged(nameof(IsEnglishLanguage));
+                if (!_suppressDirtyNotifications)
+                {
+                    _previewLanguageAction?.Invoke(normalized);
+                    RefreshLocalizedContent();
+                }
+                NotifyDirtyStateChanged();
+            }
+        }
+    }
+
+    /// <summary>RadioButton binding helper for Ukrainian UI language.</summary>
+    public bool IsUkrainianLanguage
+    {
+        get => Language == AppLanguage.Ukrainian;
+        set
+        {
+            if (value)
+            {
+                Language = AppLanguage.Ukrainian;
+            }
+        }
+    }
+
+    /// <summary>RadioButton binding helper for English UI language.</summary>
+    public bool IsEnglishLanguage
+    {
+        get => Language == AppLanguage.English;
+        set
+        {
+            if (value)
+            {
+                Language = AppLanguage.English;
+            }
+        }
+    }
+
     /// <summary>Adds a new profile or saves edits to the currently edited profile.</summary>
     public RelayCommand AddOrUpdateProfileCommand { get; }
 
@@ -614,16 +667,19 @@ public sealed class SettingsViewModel : ObservableObject
         Action<AppSettings> saveSettingsAction,
         Action<bool, string?>? testNotificationAction = null,
         Func<string?>? browseSoundFileAction = null,
-        Action<AppThemeMode>? previewThemeAction = null)
+        Action<AppThemeMode>? previewThemeAction = null,
+        Action<AppLanguage>? previewLanguageAction = null)
     {
         ArgumentNullException.ThrowIfNull(currentSettings);
         ArgumentNullException.ThrowIfNull(saveSettingsAction);
 
         _baselineSettings = currentSettings;
+        _latestFeed = currentFeed;
         _saveSettingsAction = saveSettingsAction;
         _testNotificationAction = testNotificationAction;
         _browseSoundFileAction = browseSoundFileAction;
         _previewThemeAction = previewThemeAction;
+        _previewLanguageAction = previewLanguageAction;
 
         AddOrUpdateProfileCommand = new RelayCommand(AddOrUpdateProfile, CanAddOrUpdateProfile);
         BeginEditProfileCommand = new RelayCommand(ExecuteBeginEditProfile);
@@ -652,6 +708,7 @@ public sealed class SettingsViewModel : ObservableObject
     /// </summary>
     public void RefreshAvailableRegions(ScheduleFeed? feed)
     {
+        _latestFeed = feed;
         string? previousRegionId = SelectedRegion?.RegionId;
         string? previousGroupId = SelectedGroup;
 
@@ -675,6 +732,24 @@ public sealed class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedRegion));
         SyncGroupsForSelectedRegion(previousGroupId);
         AddOrUpdateProfileCommand.RaiseCanExecuteChanged();
+    }
+
+    /// <summary>
+    /// Refreshes all ViewModel-bound localized text and region display names after a live language switch.
+    /// </summary>
+    public void RefreshLocalizedContent()
+    {
+        RefreshAvailableRegions(_latestFeed);
+
+        foreach (var profile in Profiles)
+        {
+            profile.RefreshLocalizedText();
+        }
+
+        OnPropertyChanged(nameof(EditorPrimaryButtonText));
+        OnPropertyChanged(nameof(ScheduleChangeHintText));
+        OnPropertyChanged(nameof(SoundDisplayName));
+        OnPropertyChanged(nameof(SoundFullPathTooltip));
     }
 
     /// <summary>
@@ -739,6 +814,7 @@ public sealed class SettingsViewModel : ObservableObject
             FirstRunCompleted = true,
             HostMode = HostMode,
             ThemeMode = ThemeMode,
+            Language = Language,
             WidgetHoverOpensFlyout = _baselineSettings.WidgetHoverOpensFlyout
         };
 
@@ -762,6 +838,7 @@ public sealed class SettingsViewModel : ObservableObject
             AutostartEnabled = _baselineSettings.AutostartEnabled;
             HostMode = _baselineSettings.HostMode;
             ThemeMode = _baselineSettings.ThemeMode;
+            Language = _baselineSettings.Language;
 
             PopulateRegionOptions(feed, _baselineSettings.Profiles);
 
@@ -816,14 +893,15 @@ public sealed class SettingsViewModel : ObservableObject
 
         if (feed is not null && feed.Regions.Count > 0)
         {
+            bool preferEnglish = UiStrings.IsEnglish;
             IsFeedLoaded = true;
-            foreach (var region in feed.GetOrderedRegions(preferEnglish: false))
+            foreach (var region in feed.GetOrderedRegions(preferEnglish: preferEnglish))
             {
                 var groups = region.AvailableGroups.Count > 0
                     ? region.AvailableGroups
                     : FallbackGroups;
 
-                options.Add(new RegionOption(region.RegionId, region.GetDisplayName(preferEnglish: false), groups));
+                options.Add(new RegionOption(region.RegionId, region.GetDisplayName(preferEnglish: preferEnglish), groups));
                 knownIds.Add(region.RegionId);
             }
         }
@@ -1211,7 +1289,8 @@ public sealed class SettingsViewModel : ObservableObject
             !string.Equals(current.CustomSoundPath, _baselineSettings.CustomSoundPath, StringComparison.OrdinalIgnoreCase) ||
             current.AutostartEnabled != _baselineSettings.AutostartEnabled ||
             current.HostMode != _baselineSettings.HostMode ||
-            current.ThemeMode != _baselineSettings.ThemeMode)
+            current.ThemeMode != _baselineSettings.ThemeMode ||
+            current.Language != _baselineSettings.Language)
         {
             return true;
         }
@@ -1259,6 +1338,7 @@ public sealed class SettingsViewModel : ObservableObject
             FirstRunCompleted = source.FirstRunCompleted,
             HostMode = source.HostMode,
             ThemeMode = source.ThemeMode,
+            Language = source.Language,
             WidgetHoverOpensFlyout = source.WidgetHoverOpensFlyout
         };
 

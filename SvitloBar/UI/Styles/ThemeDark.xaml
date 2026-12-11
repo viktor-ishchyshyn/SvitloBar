@@ -29,6 +29,7 @@
     <SolidColorBrush x:Key="TimelineTickBrush" Color="#5994A3B8" />
     <SolidColorBrush x:Key="TimelineTrackBrush" Color="#18000000" />
     <SolidColorBrush x:Key="TimelineSegmentBorderBrush" Color="#22000000" />
+    <SolidColorBrush x:Key="CompactTimelineDividerBrush" Color="#B014171F" />
     <SolidColorBrush x:Key="TimelineSegmentHoverBorderBrush" Color="#E6FFFFFF" />
     <SolidColorBrush x:Key="TimelineMarkerBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="TooltipSurfaceBrush" Color="#F4181C26" />

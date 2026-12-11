@@ -6,6 +6,7 @@ using SvitloBar.Core.Parsing;
 using SvitloBar.Core.Scheduling;
 using SvitloBar.Core.Storage;
 using SvitloBar.Hosts;
+using SvitloBar.Resources;
 using SvitloBar.Services;
 using SvitloBar.UI;
 using SvitloBar.UI.Theming;
@@ -117,6 +118,7 @@ public partial class App : Application
 
         ThemeManager.ThemeChanged += OnThemeChanged;
         ThemeManager.Initialize(_coordinator.CurrentSettings.ThemeMode);
+        UiStrings.LanguageChanged += OnLanguageChanged;
 
         // Compact transient startup allocations (feed JSON parsing, settings bootstrap) once idle.
         _memoryTrimmer.ScheduleIdleTrim(TimeSpan.FromSeconds(5));
@@ -125,6 +127,7 @@ public partial class App : Application
     /// <inheritdoc />
     protected override void OnExit(ExitEventArgs e)
     {
+        UiStrings.LanguageChanged -= OnLanguageChanged;
         ThemeManager.ThemeChanged -= OnThemeChanged;
         ThemeManager.Shutdown();
 
@@ -212,6 +215,18 @@ public partial class App : Application
     }
 
     private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        InvokeOnUiThread(() =>
+        {
+            _flyoutStateDirty = true;
+            if (_flyoutWindow is { IsVisible: true })
+            {
+                ApplyFlyoutStateNow();
+            }
+        });
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
     {
         InvokeOnUiThread(() =>
         {
@@ -357,7 +372,8 @@ public partial class App : Application
             testNotificationAction: (soundEnabled, customSoundPath) =>
                 _alertScheduler?.SendTestNotification(soundEnabled, customSoundPath),
             browseSoundFileAction: () => SettingsWindow.BrowseForSoundFile(_settingsWindow),
-            previewThemeAction: mode => ThemeManager.ApplyTheme(mode));
+            previewThemeAction: mode => ThemeManager.ApplyTheme(mode),
+            previewLanguageAction: lang => UiStrings.ApplyLanguage(lang));
 
         _settingsWindow = new SettingsWindow(_settingsViewModel);
         _settingsWindow.Closed += OnSettingsWindowClosed;
@@ -378,6 +394,10 @@ public partial class App : Application
         if (_coordinator is not null)
         {
             ThemeManager.ApplyTheme(_coordinator.CurrentSettings.ThemeMode);
+            if (UiStrings.CurrentLanguage != _coordinator.CurrentSettings.Language)
+            {
+                UiStrings.ApplyLanguage(_coordinator.CurrentSettings.Language);
+            }
         }
         ScheduleIdleMemoryTrimIfUiHidden();
     }

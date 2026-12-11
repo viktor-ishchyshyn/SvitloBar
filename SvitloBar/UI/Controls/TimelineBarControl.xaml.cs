@@ -3,6 +3,8 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using SvitloBar.Core.Models;
+using SvitloBar.UI.Converters;
 using SvitloBar.UI.ViewModels;
 
 namespace SvitloBar.UI.Controls;
@@ -16,8 +18,11 @@ public partial class TimelineBarControl : UserControl
     private const double TickWidth = 1.0;
     private const double TickHeight = 4.0;
     private const double LabelTopOffset = 5.0;
+    private const double CompactTickHeight = 2.5;
+    private const double CompactLabelTopOffset = 3.0;
 
     private static readonly int[] ScaleHours = [0, 3, 6, 9, 12, 15, 18, 21, 24];
+    private static readonly SlotStateToBrushConverter CompactSlotBrushConverter = new();
 
     /// <summary>Identifies the <see cref="Timeline"/> dependency property.</summary>
     public static readonly DependencyProperty TimelineProperty = DependencyProperty.Register(
@@ -34,6 +39,7 @@ public partial class TimelineBarControl : UserControl
         new PropertyMetadata(false));
 
     private readonly List<(int Hour, Rectangle Tick, TextBlock Label)> _scaleElements = [];
+    private readonly List<(int Hour, Rectangle Tick, TextBlock Label)> _compactScaleElements = [];
     private Size _lastFullClipSize;
     private Size _lastCompactClipSize;
 
@@ -55,7 +61,8 @@ public partial class TimelineBarControl : UserControl
     public TimelineBarControl()
     {
         InitializeComponent();
-        InitializeHourScale();
+        InitializeHourScale(HourLabelsCanvas, _scaleElements, TickHeight, LabelTopOffset, fontSize: 10.0, opacity: 1.0);
+        InitializeHourScale(CompactHourLabelsCanvas, _compactScaleElements, CompactTickHeight, CompactLabelTopOffset, fontSize: 8.5, opacity: 0.85);
         Loaded += OnControlLoaded;
     }
 
@@ -79,30 +86,82 @@ public partial class TimelineBarControl : UserControl
     }
 
     /// <summary>
-    /// Computes the horizontal left offset for a 3-hour scale label at <paramref name="hour"/> (0..24):
-    /// <c>00</c> left-aligned at 0%, <c>24</c> right-aligned at 100%, and <c>03</c>–<c>21</c> strictly centered
-    /// at <c>hour / 24.0 * totalWidth</c>.
+    /// Computes the horizontal left offset for a 3-hour scale label at <paramref name="hour"/> (0..24),
+    /// strictly centered beneath its corresponding vertical tick mark (including <c>00</c> and <c>24</c>).
     /// </summary>
-    internal static double ComputeLabelLeft(int hour, double totalWidth, double labelWidth)
+    internal static double ComputeLabelLeft(int hour, double totalWidth, double labelWidth, double tickWidth = TickWidth)
     {
         if (totalWidth <= 0)
         {
             return 0.0;
         }
 
-        double maxLeft = Math.Max(0.0, totalWidth - labelWidth);
-        return hour switch
+        double tickCenter = ComputeTickLeft(hour, totalWidth, tickWidth) + (tickWidth / 2.0);
+        return tickCenter - (labelWidth / 2.0);
+    }
+
+    /// <summary>
+    /// Merges adjacent equal-state timeline segments into exact fractional slot runs
+    /// so compact 4px bars render with mathematically proportional widths and zero sub-pixel aliasing gaps.
+    /// </summary>
+    internal static IReadOnlyList<(int StartSlot, int EndSlotExclusive, SlotState State)> BuildCompactSegmentRuns(
+        IReadOnlyList<TimelineSegmentViewModel> segments)
+    {
+        if (segments.Count == 0)
         {
-            <= 0 => 0.0,
-            >= 24 => maxLeft,
-            _ => Math.Clamp(((hour / 24.0) * totalWidth) - (labelWidth / 2.0), 0.0, maxLeft)
-        };
+            return Array.Empty<(int, int, SlotState)>();
+        }
+
+        var runs = new List<(int StartSlot, int EndSlotExclusive, SlotState State)>();
+        int start = 0;
+        SlotState currentState = segments[0].State;
+
+        for (int i = 1; i < segments.Count; i++)
+        {
+            if (segments[i].State != currentState)
+            {
+                runs.Add((start, i, currentState));
+                start = i;
+                currentState = segments[i].State;
+            }
+        }
+
+        runs.Add((start, segments.Count, currentState));
+        return runs;
+    }
+
+    /// <summary>
+    /// Computes exact device-pixel-snapped X coordinates for the 30-minute dividers between
+    /// <paramref name="totalSlots"/> equal segments so every divider renders crisply at 1 physical pixel
+    /// without Moiré or uneven multi-slot gaps.
+    /// </summary>
+    internal static IReadOnlyList<double> ComputeCompactDividerPositions(
+        double totalWidth,
+        int totalSlots,
+        double dpiScale)
+    {
+        if (totalWidth <= 0 || totalSlots <= 1)
+        {
+            return Array.Empty<double>();
+        }
+
+        double safeScale = dpiScale > 0 && double.IsFinite(dpiScale) ? dpiScale : 1.0;
+        var positions = new double[totalSlots - 1];
+
+        for (int slot = 1; slot < totalSlots; slot++)
+        {
+            double rawX = (slot / (double)totalSlots) * totalWidth;
+            positions[slot - 1] = Math.Round(rawX * safeScale) / safeScale;
+        }
+
+        return positions;
     }
 
     private static void OnTimelineChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is TimelineBarControl control)
         {
+            control.RenderCompactSegments();
             control.UpdateMarkerPosition();
             control.UpdateHourScalePositions();
         }
@@ -111,21 +170,29 @@ public partial class TimelineBarControl : UserControl
     private void OnControlLoaded(object sender, RoutedEventArgs e)
     {
         UpdateBarClip();
+        RenderCompactSegments();
         UpdateMarkerPosition();
         UpdateHourScalePositions();
     }
 
-    private void InitializeHourScale()
+    private static void InitializeHourScale(
+        Canvas targetCanvas,
+        List<(int Hour, Rectangle Tick, TextBlock Label)> elements,
+        double tickHeight,
+        double labelTopOffset,
+        double fontSize,
+        double opacity)
     {
-        HourLabelsCanvas.Children.Clear();
-        _scaleElements.Clear();
+        targetCanvas.Children.Clear();
+        elements.Clear();
 
         foreach (int hour in ScaleHours)
         {
             var tick = new Rectangle
             {
                 Width = TickWidth,
-                Height = TickHeight,
+                Height = tickHeight,
+                Opacity = opacity,
                 SnapsToDevicePixels = true
             };
             tick.SetResourceReference(Shape.FillProperty, "TimelineTickBrush");
@@ -134,16 +201,17 @@ public partial class TimelineBarControl : UserControl
             var label = new TextBlock
             {
                 Text = hour.ToString("00"),
-                FontSize = 10,
+                FontSize = fontSize,
+                Opacity = opacity,
                 SnapsToDevicePixels = true
             };
             label.SetResourceReference(TextBlock.FontFamilyProperty, "AppFontFamily");
             label.SetResourceReference(TextBlock.ForegroundProperty, "MutedTextBrush");
-            Canvas.SetTop(label, LabelTopOffset);
+            Canvas.SetTop(label, labelTopOffset);
 
-            HourLabelsCanvas.Children.Add(tick);
-            HourLabelsCanvas.Children.Add(label);
-            _scaleElements.Add((hour, tick, label));
+            targetCanvas.Children.Add(tick);
+            targetCanvas.Children.Add(label);
+            elements.Add((hour, tick, label));
         }
     }
 
@@ -155,6 +223,11 @@ public partial class TimelineBarControl : UserControl
     }
 
     private void OnScaleCanvasSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        UpdateHourScalePositions();
+    }
+
+    private void OnCompactScaleCanvasSizeChanged(object sender, SizeChangedEventArgs e)
     {
         UpdateHourScalePositions();
     }
@@ -173,7 +246,72 @@ public partial class TimelineBarControl : UserControl
             }
         }
 
+        RenderCompactSegments();
         UpdateMarkerPosition();
+        UpdateHourScalePositions();
+    }
+
+    private void RenderCompactSegments()
+    {
+        if (!IsCompact || CompactSegmentsCanvas is null)
+        {
+            return;
+        }
+
+        CompactSegmentsCanvas.Children.Clear();
+
+        double totalWidth = CompactBarSurface.ActualWidth;
+        double totalHeight = CompactBarSurface.ActualHeight > 0 ? CompactBarSurface.ActualHeight : 4.0;
+        if (totalWidth <= 0 || Timeline is null || Timeline.Segments.Count == 0)
+        {
+            return;
+        }
+
+        int totalSlots = Timeline.Segments.Count;
+        var runs = BuildCompactSegmentRuns(Timeline.Segments);
+
+        foreach (var (startSlot, endSlotExclusive, state) in runs)
+        {
+            double left = (startSlot / (double)totalSlots) * totalWidth;
+            double right = (endSlotExclusive / (double)totalSlots) * totalWidth;
+            // Extend internal right edge slightly so underlying fills never leave random layout-rounding seams.
+            double width = Math.Max(0.5, (right - left) + (endSlotExclusive < totalSlots ? 0.25 : 0.0));
+
+            var rect = new Rectangle
+            {
+                Width = width,
+                Height = totalHeight,
+                Fill = (Brush)CompactSlotBrushConverter.Convert(state, typeof(Brush), null, System.Globalization.CultureInfo.InvariantCulture),
+                UseLayoutRounding = false,
+                SnapsToDevicePixels = false
+            };
+
+            Canvas.SetLeft(rect, left);
+            Canvas.SetTop(rect, 0.0);
+            CompactSegmentsCanvas.Children.Add(rect);
+        }
+
+        // Overlay crisp 1px pixel-aligned dividers between all 48 half-hour slots.
+        double dpiScale = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        double safeScale = dpiScale > 0 && double.IsFinite(dpiScale) ? dpiScale : 1.0;
+        double dividerWidth = 1.0 / safeScale;
+        var dividerPositions = ComputeCompactDividerPositions(totalWidth, totalSlots, safeScale);
+
+        foreach (double dividerX in dividerPositions)
+        {
+            var divider = new Rectangle
+            {
+                Width = dividerWidth,
+                Height = totalHeight,
+                UseLayoutRounding = false,
+                SnapsToDevicePixels = false
+            };
+            divider.SetResourceReference(Shape.FillProperty, "CompactTimelineDividerBrush");
+
+            Canvas.SetLeft(divider, dividerX);
+            Canvas.SetTop(divider, 0.0);
+            CompactSegmentsCanvas.Children.Add(divider);
+        }
     }
 
     private void UpdateBarClip()
@@ -219,13 +357,23 @@ public partial class TimelineBarControl : UserControl
 
     private void UpdateHourScalePositions()
     {
-        double width = BarHostGrid.ActualWidth > 0 ? BarHostGrid.ActualWidth : HourLabelsCanvas.ActualWidth;
+        double fullWidth = BarHostGrid.ActualWidth > 0 ? BarHostGrid.ActualWidth : HourLabelsCanvas.ActualWidth;
+        PositionHourScale(fullWidth, _scaleElements);
+
+        double compactWidth = CompactBarHost.ActualWidth > 0 ? CompactBarHost.ActualWidth : CompactHourLabelsCanvas.ActualWidth;
+        PositionHourScale(compactWidth, _compactScaleElements);
+    }
+
+    private static void PositionHourScale(
+        double width,
+        List<(int Hour, Rectangle Tick, TextBlock Label)> elements)
+    {
         if (width <= 0)
         {
             return;
         }
 
-        foreach (var (hour, tick, label) in _scaleElements)
+        foreach (var (hour, tick, label) in elements)
         {
             double tickX = ComputeTickLeft(hour, width, tick.Width);
             Canvas.SetLeft(tick, tickX);

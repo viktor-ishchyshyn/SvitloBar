@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace SvitloBar.UI.ViewModels;
 
@@ -120,6 +121,12 @@ internal static class UiDispatcherHelper
 {
     public static void InvokeIfNeeded(Action action)
     {
+        if (SynchronizationContext.Current is DispatcherSynchronizationContext)
+        {
+            action();
+            return;
+        }
+
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher is null || dispatcher.CheckAccess())
         {

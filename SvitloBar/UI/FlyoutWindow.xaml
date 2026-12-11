@@ -30,7 +30,7 @@
             BorderBrush="{DynamicResource SurfaceBorderBrush}"
             BorderThickness="0"
             CornerRadius="0"
-            Padding="16,14,16,16">
+            Padding="0,14,0,16">
         <Grid x:Name="ContentHost">
             <Grid.RenderTransform>
                 <TranslateTransform x:Name="EntranceTransform" Y="0" />
@@ -39,7 +39,7 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled"
                           CanContentScroll="False">
-                <StackPanel>
+                <StackPanel Margin="16,0,16,0">
                     <!-- Primary / Inspected Location Detail View (directly on unified surface) -->
                     <controls:PrimaryLocationCard Card="{Binding ActiveCard}"
                                                   ReturnToPrimaryCommand="{Binding ReturnToPrimaryCommand}"

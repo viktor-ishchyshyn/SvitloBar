@@ -1,19 +1,66 @@
 using System.Globalization;
 using System.Resources;
+using SvitloBar.Core.Models;
 
 namespace SvitloBar.Resources;
 
 /// <summary>
 /// Provides strongly-typed access to localized UI strings backed by <c>Resources/Strings.resx</c>
-/// (Ukrainian by default, structured for future English satellite resources).
+/// (Ukrainian by default) and <c>Resources/Strings.en.resx</c> (English).
 /// </summary>
 public static class UiStrings
 {
     private static readonly ResourceManager ResourceManager =
         new("SvitloBar.Resources.Strings", typeof(UiStrings).Assembly);
 
+    private static readonly CultureInfo UkrainianCulture = CultureInfo.GetCultureInfo("uk");
+    private static readonly CultureInfo EnglishCulture = CultureInfo.GetCultureInfo("en");
+
+    private static CultureInfo? _culture = UkrainianCulture;
+    private static AppLanguage _currentLanguage = AppLanguage.Ukrainian;
+
+    /// <summary>Raised whenever the active UI language changes so live XAML bindings and view models refresh.</summary>
+    public static event EventHandler? LanguageChanged;
+
     /// <summary>Gets or sets an optional culture override for formatting and resource lookup.</summary>
-    public static CultureInfo? Culture { get; set; }
+    public static CultureInfo? Culture
+    {
+        get => _culture;
+        set
+        {
+            _culture = value;
+            _currentLanguage = value is not null &&
+                               value.TwoLetterISOLanguageName.Equals("en", StringComparison.OrdinalIgnoreCase)
+                ? AppLanguage.English
+                : AppLanguage.Ukrainian;
+        }
+    }
+
+    /// <summary>Currently active UI display language.</summary>
+    public static AppLanguage CurrentLanguage => _currentLanguage;
+
+    /// <summary>Indicates whether English UI localization is currently active.</summary>
+    public static bool IsEnglish => _currentLanguage == AppLanguage.English;
+
+    /// <summary>
+    /// Switches the active UI language live and notifies subscribed XAML bindings and views.
+    /// </summary>
+    public static void ApplyLanguage(AppLanguage language, bool forceNotify = false)
+    {
+        if (!Enum.IsDefined(language))
+        {
+            language = AppLanguage.Ukrainian;
+        }
+
+        bool changed = _currentLanguage != language;
+        _currentLanguage = language;
+        _culture = language == AppLanguage.English ? EnglishCulture : UkrainianCulture;
+
+        if (changed || forceNotify)
+        {
+            LanguageChanged?.Invoke(null, EventArgs.Empty);
+        }
+    }
 
     /// <summary>Application display name.</summary>
     public static string AppName => Get(nameof(AppName));
@@ -341,6 +388,15 @@ public static class UiStrings
 
     /// <summary>Option label for Dark UI theme mode.</summary>
     public static string SettingsThemeDark => Get(nameof(SettingsThemeDark));
+
+    /// <summary>Label for the application UI language selector in Settings.</summary>
+    public static string SettingsLanguageLabel => Get(nameof(SettingsLanguageLabel));
+
+    /// <summary>Option label for Ukrainian UI language.</summary>
+    public static string SettingsLanguageUkrainian => Get(nameof(SettingsLanguageUkrainian));
+
+    /// <summary>Option label for English UI language.</summary>
+    public static string SettingsLanguageEnglish => Get(nameof(SettingsLanguageEnglish));
 
     /// <summary>Compact widget label when no outages are scheduled today.</summary>
     public static string WidgetStatusNoOutages => Get(nameof(WidgetStatusNoOutages));

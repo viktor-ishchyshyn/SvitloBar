@@ -84,59 +84,63 @@
                 </Canvas>
             </Grid>
 
-            <!-- 3-hour vertical ticks (~4px) and precisely aligned hour labels (00..24) -->
+            <!-- 3-hour vertical ticks (~4px) and symmetrically centered hour labels (00..24) -->
             <Canvas x:Name="HourLabelsCanvas"
                     Height="20"
                     Margin="0,0,0,0"
+                    ClipToBounds="False"
                     SizeChanged="OnScaleCanvasSizeChanged"
                     IsHitTestVisible="False" />
         </StackPanel>
 
-        <!-- Compact 4px mini-timeline mode for secondary cards with proportional current-time marker -->
-        <Grid x:Name="CompactBarHost"
-              Height="10"
-              ClipToBounds="False"
-              IsHitTestVisible="False"
-              SizeChanged="OnCompactBarSizeChanged"
-              Visibility="{Binding IsCompact, ElementName=RootControl, Converter={StaticResource BoolToVis}}">
-            <Grid x:Name="CompactBarSurface"
-                  Height="4"
-                  VerticalAlignment="Center">
-                <ItemsControl ItemsSource="{Binding Timeline.Segments, ElementName=RootControl}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <UniformGrid Rows="1" Columns="48" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border Background="{Binding State, Converter={StaticResource SlotStateToBrush}}"
-                                    Opacity="0.92" />
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+        <!-- Compact 4px mini-timeline mode for secondary cards with 30-min segments, current-time marker, and subtle hour labels -->
+        <StackPanel Visibility="{Binding IsCompact, ElementName=RootControl, Converter={StaticResource BoolToVis}}">
+            <Grid x:Name="CompactBarHost"
+                  Height="10"
+                  ClipToBounds="False"
+                  IsHitTestVisible="False"
+                  SizeChanged="OnCompactBarSizeChanged">
+                <Grid x:Name="CompactBarSurface"
+                      Height="4"
+                      Opacity="0.92"
+                      UseLayoutRounding="False"
+                      SnapsToDevicePixels="False"
+                      VerticalAlignment="Center"
+                      Background="{DynamicResource TimelineTrackBrush}">
+                    <Canvas x:Name="CompactSegmentsCanvas"
+                            UseLayoutRounding="False"
+                            SnapsToDevicePixels="False" />
+                </Grid>
+
+                <!-- Crisp vertical current-time marker (Today only) -->
+                <Canvas x:Name="CompactMarkerCanvas"
+                        Height="10"
+                        ClipToBounds="False"
+                        IsHitTestVisible="False"
+                        Visibility="{Binding Timeline.ShowCurrentTimeMarker, ElementName=RootControl, Converter={StaticResource BoolToVis}}">
+                    <Border x:Name="CompactCurrentTimeMarker"
+                            Width="2"
+                            Height="10"
+                            CornerRadius="1"
+                            Background="{DynamicResource TimelineMarkerBrush}"
+                            Canvas.Top="0">
+                        <Border.Effect>
+                            <DropShadowEffect Color="#000000"
+                                              BlurRadius="3"
+                                              ShadowDepth="0"
+                                              Opacity="0.80" />
+                        </Border.Effect>
+                    </Border>
+                </Canvas>
             </Grid>
 
-            <!-- Crisp white vertical current-time marker (Today only) -->
-            <Canvas x:Name="CompactMarkerCanvas"
-                    Height="10"
+            <!-- Compact 3-hour ticks and subtle 00..24 labels -->
+            <Canvas x:Name="CompactHourLabelsCanvas"
+                    Height="13"
+                    Margin="0,1,0,0"
                     ClipToBounds="False"
-                    IsHitTestVisible="False"
-                    Visibility="{Binding Timeline.ShowCurrentTimeMarker, ElementName=RootControl, Converter={StaticResource BoolToVis}}">
-                <Border x:Name="CompactCurrentTimeMarker"
-                        Width="2"
-                        Height="10"
-                        CornerRadius="1"
-                        Background="#FFFFFF"
-                        Canvas.Top="0">
-                    <Border.Effect>
-                        <DropShadowEffect Color="#000000"
-                                          BlurRadius="3"
-                                          ShadowDepth="0"
-                                          Opacity="0.80" />
-                    </Border.Effect>
-                </Border>
-            </Canvas>
-        </Grid>
+                    SizeChanged="OnCompactScaleCanvasSizeChanged"
+                    IsHitTestVisible="False" />
+        </StackPanel>
     </StackPanel>
 </UserControl>

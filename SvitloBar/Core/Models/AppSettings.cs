@@ -102,6 +102,11 @@ public sealed class AppSettings
     public AppThemeMode ThemeMode { get; set; } = AppThemeMode.System;
 
     /// <summary>
+    /// Application UI language (Ukrainian by default, or English).
+    /// </summary>
+    public AppLanguage Language { get; set; } = AppLanguage.Ukrainian;
+
+    /// <summary>
     /// Whether hovering the Stage 2 taskbar widget automatically opens the flyout.
     /// </summary>
     public bool WidgetHoverOpensFlyout { get; set; }
@@ -149,6 +154,11 @@ public sealed class AppSettings
         if (!Enum.IsDefined(ThemeMode))
         {
             ThemeMode = AppThemeMode.System;
+        }
+
+        if (!Enum.IsDefined(Language))
+        {
+            Language = AppLanguage.Ukrainian;
         }
 
         CustomSoundPath = string.IsNullOrWhiteSpace(CustomSoundPath)

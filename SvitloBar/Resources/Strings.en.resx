@@ -1,0 +1,463 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppName" xml:space="preserve">
+    <value>SvitloBar</value>
+  </data>
+  <data name="MenuOpen" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="MenuRefreshNow" xml:space="preserve">
+    <value>Refresh now</value>
+  </data>
+  <data name="MenuSettings" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="MenuExit" xml:space="preserve">
+    <value>Exit</value>
+  </data>
+  <data name="StatusPowerOn" xml:space="preserve">
+    <value>Power ON</value>
+  </data>
+  <data name="StatusOutage" xml:space="preserve">
+    <value>Outage</value>
+  </data>
+  <data name="StatusPossible" xml:space="preserve">
+    <value>Possible power</value>
+  </data>
+  <data name="StatusEmergency" xml:space="preserve">
+    <value>Emergency outages</value>
+  </data>
+  <data name="StatusUnknown" xml:space="preserve">
+    <value>No data</value>
+  </data>
+  <data name="StatusOfflineTag" xml:space="preserve">
+    <value>offline</value>
+  </data>
+  <data name="CountdownHoursMinutesFormat" xml:space="preserve">
+    <value>{0}h {1}m</value>
+  </data>
+  <data name="CountdownHoursFormat" xml:space="preserve">
+    <value>{0}h</value>
+  </data>
+  <data name="CountdownMinutesFormat" xml:space="preserve">
+    <value>{0}m</value>
+  </data>
+  <data name="CountdownLessThanMinute" xml:space="preserve">
+    <value>&lt; 1m</value>
+  </data>
+  <data name="TooltipNextEventFormat" xml:space="preserve">
+    <value>{0} at {1} (in {2})</value>
+  </data>
+  <data name="TooltipNoOutagesToday" xml:space="preserve">
+    <value>No outages today</value>
+  </data>
+  <data name="TooltipLoading" xml:space="preserve">
+    <value>SvitloBar — loading schedule...</value>
+  </data>
+  <data name="NextEventPowerOn" xml:space="preserve">
+    <value>Power ON</value>
+  </data>
+  <data name="NextEventOutage" xml:space="preserve">
+    <value>Outage</value>
+  </data>
+  <data name="NextEventPossible" xml:space="preserve">
+    <value>Possible power</value>
+  </data>
+  <data name="NextEventUnknown" xml:space="preserve">
+    <value>Update</value>
+  </data>
+  <data name="FlyoutRefreshTooltip" xml:space="preserve">
+    <value>Refresh schedule</value>
+  </data>
+  <data name="FlyoutPinTooltip" xml:space="preserve">
+    <value>Pin window</value>
+  </data>
+  <data name="FlyoutUnpinTooltip" xml:space="preserve">
+    <value>Unpin window</value>
+  </data>
+  <data name="FlyoutSettingsTooltip" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="FlyoutUpdatedAtFormat" xml:space="preserve">
+    <value>Updated at {0}</value>
+  </data>
+  <data name="FlyoutUpdatedOfflineFormat" xml:space="preserve">
+    <value>Offline · {0}</value>
+  </data>
+  <data name="FlyoutNoUpdateYet" xml:space="preserve">
+    <value>Waiting for data...</value>
+  </data>
+  <data name="FlyoutTodayLabel" xml:space="preserve">
+    <value>Today</value>
+  </data>
+  <data name="FlyoutTomorrowLabel" xml:space="preserve">
+    <value>Tomorrow</value>
+  </data>
+  <data name="FlyoutCountdownInFormat" xml:space="preserve">
+    <value>In {0}</value>
+  </data>
+  <data name="FlyoutNextEventPrefixFormat" xml:space="preserve">
+    <value>{0} at {1}</value>
+  </data>
+  <data name="FlyoutNoChangesToday" xml:space="preserve">
+    <value>No outages today</value>
+  </data>
+  <data name="FlyoutEmergencyBanner" xml:space="preserve">
+    <value>Emergency outages are active in this region — schedules may not apply</value>
+  </data>
+  <data name="FlyoutStaleBanner" xml:space="preserve">
+    <value>Schedule data is outdated or unavailable</value>
+  </data>
+  <data name="FlyoutOtherLocationsFormat" xml:space="preserve">
+    <value>Other locations ({0})</value>
+  </data>
+  <data name="FlyoutReturnToPrimaryLabel" xml:space="preserve">
+    <value>Primary</value>
+  </data>
+  <data name="FlyoutReturnToPrimaryTooltip" xml:space="preserve">
+    <value>Return to primary location</value>
+  </data>
+  <data name="FlyoutGroupBadgeFormat" xml:space="preserve">
+    <value>Queue {0}</value>
+  </data>
+  <data name="SlotStatusPowerOn" xml:space="preserve">
+    <value>Power ON</value>
+  </data>
+  <data name="SlotStatusOutage" xml:space="preserve">
+    <value>Scheduled outage</value>
+  </data>
+  <data name="SlotStatusPossible" xml:space="preserve">
+    <value>Possible power</value>
+  </data>
+  <data name="SlotStatusUnknown" xml:space="preserve">
+    <value>No data</value>
+  </data>
+  <data name="TimelineTooltipFormat" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="CompactNextEventFormat" xml:space="preserve">
+    <value>{0} at {1}</value>
+  </data>
+  <data name="CompactNoOutagesShort" xml:space="preserve">
+    <value>No outages</value>
+  </data>
+  <data name="CompactEmergencyShort" xml:space="preserve">
+    <value>Emergency</value>
+  </data>
+  <data name="CompactNoDataShort" xml:space="preserve">
+    <value>No data</value>
+  </data>
+  <data name="SettingsWindowTitle" xml:space="preserve">
+    <value>Settings — SvitloBar</value>
+  </data>
+  <data name="SettingsHeaderTitle" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="SettingsLocationsSection" xml:space="preserve">
+    <value>Locations &amp; queues</value>
+  </data>
+  <data name="SettingsLocationsDescription" xml:space="preserve">
+    <value>Add one or more queues from the same or different regions. The primary location is displayed in the tray and expanded in the flyout.</value>
+  </data>
+  <data name="SettingsLocationsEmptyFeedHint" xml:space="preserve">
+    <value>The full list of regions will appear automatically once the schedule updates.</value>
+  </data>
+  <data name="SettingsProfileLabelHeader" xml:space="preserve">
+    <value>Label (optional)</value>
+  </data>
+  <data name="SettingsProfileLabelPlaceholder" xml:space="preserve">
+    <value>e.g. Home, Office, Parents</value>
+  </data>
+  <data name="SettingsRegionHeader" xml:space="preserve">
+    <value>Region</value>
+  </data>
+  <data name="SettingsGroupHeader" xml:space="preserve">
+    <value>Queue</value>
+  </data>
+  <data name="SettingsAddLocationButton" xml:space="preserve">
+    <value>Add location</value>
+  </data>
+  <data name="SettingsSaveEditButton" xml:space="preserve">
+    <value>Update</value>
+  </data>
+  <data name="SettingsCancelEditButton" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="SettingsPrimaryBadge" xml:space="preserve">
+    <value>Primary</value>
+  </data>
+  <data name="SettingsSetPrimaryTooltip" xml:space="preserve">
+    <value>Set as primary location</value>
+  </data>
+  <data name="SettingsEditLocationTooltip" xml:space="preserve">
+    <value>Edit location</value>
+  </data>
+  <data name="SettingsDeleteLocationTooltip" xml:space="preserve">
+    <value>Delete location</value>
+  </data>
+  <data name="SettingsMoveUpTooltip" xml:space="preserve">
+    <value>Move up</value>
+  </data>
+  <data name="SettingsMoveDownTooltip" xml:space="preserve">
+    <value>Move down</value>
+  </data>
+  <data name="SettingsDuplicateProfileWarning" xml:space="preserve">
+    <value>This region and queue are already in your list.</value>
+  </data>
+  <data name="SettingsValidationSelectRegionGroup" xml:space="preserve">
+    <value>Select a region and queue.</value>
+  </data>
+  <data name="SettingsNotificationsSection" xml:space="preserve">
+    <value>Notifications &amp; sound</value>
+  </data>
+  <data name="SettingsOutageWarningToggle" xml:space="preserve">
+    <value>Warn before scheduled outage</value>
+  </data>
+  <data name="SettingsOutageWarningLeadTime" xml:space="preserve">
+    <value>Warn in advance</value>
+  </data>
+  <data name="SettingsMinutesOption15" xml:space="preserve">
+    <value>15 min</value>
+  </data>
+  <data name="SettingsMinutesOption30" xml:space="preserve">
+    <value>30 min</value>
+  </data>
+  <data name="SettingsMinutesUnit" xml:space="preserve">
+    <value>min</value>
+  </data>
+  <data name="SettingsCustomMinutesTooltip" xml:space="preserve">
+    <value>Custom warning lead time (1 to 120 min)</value>
+  </data>
+  <data name="SettingsScheduleChangeToggle" xml:space="preserve">
+    <value>Notify on schedule changes</value>
+  </data>
+  <data name="SettingsScheduleChangeHint" xml:space="preserve">
+    <value>Applies to the selected notification scope</value>
+  </data>
+  <data name="SettingsScheduleChangeHintPrimary" xml:space="preserve">
+    <value>Primary location only</value>
+  </data>
+  <data name="SettingsScheduleChangeHintAll" xml:space="preserve">
+    <value>All saved locations and queues</value>
+  </data>
+  <data name="SettingsNotificationScopeLabel" xml:space="preserve">
+    <value>Notify for locations</value>
+  </data>
+  <data name="SettingsNotifyPrimaryOnly" xml:space="preserve">
+    <value>Primary only</value>
+  </data>
+  <data name="SettingsNotifyAllLocations" xml:space="preserve">
+    <value>All locations</value>
+  </data>
+  <data name="SettingsDecreaseMinutesTooltip" xml:space="preserve">
+    <value>Decrease by 5 min</value>
+  </data>
+  <data name="SettingsIncreaseMinutesTooltip" xml:space="preserve">
+    <value>Increase by 5 min</value>
+  </data>
+  <data name="HeroLabelNextOutage" xml:space="preserve">
+    <value>Next outage</value>
+  </data>
+  <data name="HeroLabelCurrentOutage" xml:space="preserve">
+    <value>Outage in progress</value>
+  </data>
+  <data name="HeroLabelPossiblePower" xml:space="preserve">
+    <value>Possible power</value>
+  </data>
+  <data name="HeroLabelExpectedPower" xml:space="preserve">
+    <value>Power expected</value>
+  </data>
+  <data name="SettingsSoundToggle" xml:space="preserve">
+    <value>Notification sound</value>
+  </data>
+  <data name="SettingsSoundFileLabel" xml:space="preserve">
+    <value>Sound file</value>
+  </data>
+  <data name="SettingsSoundDefaultLabel" xml:space="preserve">
+    <value>Default SvitloBar chime</value>
+  </data>
+  <data name="SettingsSoundBrowseButton" xml:space="preserve">
+    <value>Browse file...</value>
+  </data>
+  <data name="SettingsSoundResetButton" xml:space="preserve">
+    <value>Default</value>
+  </data>
+  <data name="SettingsSoundResetTooltip" xml:space="preserve">
+    <value>Reset to default sound</value>
+  </data>
+  <data name="SettingsSoundFileFilter" xml:space="preserve">
+    <value>Audio files (*.wav;*.mp3)|*.wav;*.mp3|WAV (*.wav)|*.wav|MP3 (*.mp3)|*.mp3</value>
+  </data>
+  <data name="SettingsSoundDialogTitle" xml:space="preserve">
+    <value>Choose notification sound file</value>
+  </data>
+  <data name="SettingsTestNotificationButton" xml:space="preserve">
+    <value>Test notification</value>
+  </data>
+  <data name="SettingsSystemSection" xml:space="preserve">
+    <value>System</value>
+  </data>
+  <data name="SettingsAutostartToggle" xml:space="preserve">
+    <value>Start with Windows</value>
+  </data>
+  <data name="SettingsAutostartHint" xml:space="preserve">
+    <value>Starts automatically for the current user without administrator rights</value>
+  </data>
+  <data name="SettingsTaskbarModeLabel" xml:space="preserve">
+    <value>Taskbar display mode</value>
+  </data>
+  <data name="SettingsTaskbarModeTrayOnly" xml:space="preserve">
+    <value>System tray icon</value>
+  </data>
+  <data name="SettingsTaskbarModeWidgetSoon" xml:space="preserve">
+    <value>Taskbar widget (experimental)</value>
+  </data>
+  <data name="SettingsTaskbarModeHint" xml:space="preserve">
+    <value>Windows 11 does not provide an official API for third-party taskbar widgets — we recommend the system tray icon for maximum stability.</value>
+  </data>
+  <data name="WidgetStatusNoOutages" xml:space="preserve">
+    <value>No outages</value>
+  </data>
+  <data name="WidgetStatusOffline" xml:space="preserve">
+    <value>Offline</value>
+  </data>
+  <data name="WidgetStatusNoData" xml:space="preserve">
+    <value>No data</value>
+  </data>
+  <data name="SettingsUnsavedTitle" xml:space="preserve">
+    <value>Save changes before closing?</value>
+  </data>
+  <data name="SettingsUnsavedMessage" xml:space="preserve">
+    <value>You have unsaved changes in Settings.</value>
+  </data>
+  <data name="SettingsDontSaveButton" xml:space="preserve">
+    <value>Don't save</value>
+  </data>
+  <data name="SettingsSaveButton" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="SettingsCancelButton" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="SettingsCloseTooltip" xml:space="preserve">
+    <value>Close window</value>
+  </data>
+  <data name="NotificationUpcomingOutageTitle" xml:space="preserve">
+    <value>Upcoming outage — {0}</value>
+  </data>
+  <data name="NotificationUpcomingOutageBody" xml:space="preserve">
+    <value>Scheduled outage {0} (in {1})</value>
+  </data>
+  <data name="NotificationScheduleChangedTitle" xml:space="preserve">
+    <value>Schedule updated — {0}</value>
+  </data>
+  <data name="NotificationScheduleTodayChanged" xml:space="preserve">
+    <value>Today's schedule changed</value>
+  </data>
+  <data name="NotificationScheduleTomorrowPublished" xml:space="preserve">
+    <value>Tomorrow's schedule published</value>
+  </data>
+  <data name="NotificationScheduleTomorrowChanged" xml:space="preserve">
+    <value>Tomorrow's schedule changed</value>
+  </data>
+  <data name="NotificationEmergencyStarted" xml:space="preserve">
+    <value>Emergency outages started — schedules may not apply</value>
+  </data>
+  <data name="NotificationEmergencyEnded" xml:space="preserve">
+    <value>Emergency outages ended — scheduled outages resumed</value>
+  </data>
+  <data name="NotificationIntervalsAddedFormat" xml:space="preserve">
+    <value>New outages: {0}</value>
+  </data>
+  <data name="NotificationIntervalsRemovedFormat" xml:space="preserve">
+    <value>Cancelled: {0}</value>
+  </data>
+  <data name="NotificationTomorrowOutagesFormat" xml:space="preserve">
+    <value>Tomorrow's outages: {0}</value>
+  </data>
+  <data name="NotificationTomorrowNoOutages" xml:space="preserve">
+    <value>No scheduled outages tomorrow</value>
+  </data>
+  <data name="NotificationTestTitle" xml:space="preserve">
+    <value>SvitloBar — test notification</value>
+  </data>
+  <data name="NotificationTestBody" xml:space="preserve">
+    <value>Notifications are working properly. Outage alerts will arrive on time.</value>
+  </data>
+  <data name="SettingsThemeLabel" xml:space="preserve">
+    <value>Interface theme</value>
+  </data>
+  <data name="SettingsThemeSystem" xml:space="preserve">
+    <value>System</value>
+  </data>
+  <data name="SettingsThemeLight" xml:space="preserve">
+    <value>Light</value>
+  </data>
+  <data name="SettingsThemeDark" xml:space="preserve">
+    <value>Dark</value>
+  </data>
+  <data name="SettingsLanguageLabel" xml:space="preserve">
+    <value>Interface language</value>
+  </data>
+  <data name="SettingsLanguageUkrainian" xml:space="preserve">
+    <value>Українська</value>
+  </data>
+  <data name="SettingsLanguageEnglish" xml:space="preserve">
+    <value>English</value>
+  </data>
+</root>

@@ -53,7 +53,7 @@ public static class StatusPresentationBuilder
     {
         ArgumentNullException.ThrowIfNull(profile);
 
-        string regionName = region?.GetDisplayName() ?? profile.RegionId;
+        string regionName = region?.GetDisplayName(preferEnglish: UiStrings.IsEnglish) ?? profile.RegionId;
         return string.IsNullOrWhiteSpace(profile.Label)
             ? $"{regionName} ({profile.GroupId})"
             : $"{profile.Label} — {regionName} ({profile.GroupId})";

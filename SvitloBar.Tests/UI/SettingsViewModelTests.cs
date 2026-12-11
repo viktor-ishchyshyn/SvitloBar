@@ -512,9 +512,13 @@ public sealed class SettingsViewModelTests
                 flyoutWindow.UpdateLayout();
                 settingsWindow.UpdateLayout();
 
-                // Also verify live theme switch to Dark and back to Light on real open windows does not throw.
+                // Also verify live theme and language switching on real open windows does not throw.
                 ThemeManager.ApplyTheme(AppThemeMode.Dark, force: true);
                 ThemeManager.ApplyTheme(AppThemeMode.Light, force: true);
+                UiStrings.ApplyLanguage(AppLanguage.English);
+                flyoutWindow.UpdateLayout();
+                settingsWindow.UpdateLayout();
+                UiStrings.ApplyLanguage(AppLanguage.Ukrainian);
                 flyoutWindow.UpdateLayout();
                 settingsWindow.UpdateLayout();
 
@@ -535,5 +539,65 @@ public sealed class SettingsViewModelTests
         staThread.Start();
         Assert.True(staThread.Join(TimeSpan.FromSeconds(5)), "STA FluentLightTheme test timed out.");
         Assert.Null(threadError);
+    }
+
+    [Fact]
+    public void LanguageSelection_DefaultsToUkrainianSwitchesToEnglishLiveAndPersistsOnSave()
+    {
+        try
+        {
+            var initial = AppSettings.CreateDefault();
+            Assert.Equal(AppLanguage.Ukrainian, initial.Language);
+
+            var invalid = AppSettings.CreateDefault();
+            invalid.Language = (AppLanguage)999;
+            invalid.Normalize();
+            Assert.Equal(AppLanguage.Ukrainian, invalid.Language);
+
+            UiStrings.ApplyLanguage(AppLanguage.Ukrainian);
+            Assert.False(UiStrings.IsEnglish);
+            Assert.Equal("Світло є", UiStrings.StatusPowerOn);
+            Assert.Equal("Налаштування", UiStrings.SettingsHeaderTitle);
+
+            AppSettings? saved = null;
+            var vm = new SettingsViewModel(
+                initial,
+                BuildMultiRegionFeed(),
+                s => saved = s,
+                previewLanguageAction: lang => UiStrings.ApplyLanguage(lang));
+
+            Assert.True(vm.IsUkrainianLanguage);
+            Assert.False(vm.IsEnglishLanguage);
+            Assert.False(vm.HasUnsavedChanges);
+            Assert.Equal("Львівська область", vm.Profiles[0].RegionDisplayName);
+            Assert.Equal("Черга 1.1", vm.Profiles[0].GroupBadgeText);
+
+            // Switch to English -> translates strings, region names, and queue badges live.
+            vm.IsEnglishLanguage = true;
+            Assert.Equal(AppLanguage.English, vm.Language);
+            Assert.True(UiStrings.IsEnglish);
+            Assert.True(vm.HasUnsavedChanges);
+            Assert.Equal("Power ON", UiStrings.StatusPowerOn);
+            Assert.Equal("Settings", UiStrings.SettingsHeaderTitle);
+            Assert.Equal("Lviv Region", vm.Profiles[0].RegionDisplayName);
+            Assert.Equal("Queue 1.1", vm.Profiles[0].GroupBadgeText);
+            Assert.Contains(vm.AvailableRegions, r => r.DisplayName == "Kyiv");
+
+            vm.SaveCommand.Execute(null);
+            Assert.NotNull(saved);
+            Assert.Equal(AppLanguage.English, saved.Language);
+            Assert.False(vm.HasUnsavedChanges);
+
+            // Switch back to Ukrainian.
+            vm.IsUkrainianLanguage = true;
+            Assert.False(UiStrings.IsEnglish);
+            Assert.Equal("Світло є", UiStrings.StatusPowerOn);
+            Assert.Equal("Львівська область", vm.Profiles[0].RegionDisplayName);
+            Assert.Equal("Черга 1.1", vm.Profiles[0].GroupBadgeText);
+        }
+        finally
+        {
+            UiStrings.ApplyLanguage(AppLanguage.Ukrainian);
+        }
     }
 }

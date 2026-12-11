@@ -451,4 +451,13 @@
   <data name="SettingsThemeDark" xml:space="preserve">
     <value>Темна</value>
   </data>
+  <data name="SettingsLanguageLabel" xml:space="preserve">
+    <value>Мова інтерфейсу</value>
+  </data>
+  <data name="SettingsLanguageUkrainian" xml:space="preserve">
+    <value>Українська</value>
+  </data>
+  <data name="SettingsLanguageEnglish" xml:space="preserve">
+    <value>English</value>
+  </data>
 </root>

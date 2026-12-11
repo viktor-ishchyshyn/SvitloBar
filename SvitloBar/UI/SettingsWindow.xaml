@@ -686,6 +686,63 @@
 
                             <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,12" />
 
+                            <!-- Application Language Selector (Ukrainian / English) -->
+                            <StackPanel>
+                                <TextBlock Text="{loc:Loc SettingsLanguageLabel}"
+                                           Foreground="{DynamicResource PrimaryTextBrush}"
+                                           FontFamily="{StaticResource AppFontFamily}"
+                                           FontSize="13"
+                                           Margin="0,0,0,8" />
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <RadioButton Grid.Column="0"
+                                                 Style="{StaticResource FluentSegmentedRadioButtonStyle}"
+                                                 GroupName="AppLanguage"
+                                                 MinHeight="38"
+                                                 Padding="10,6"
+                                                 FontSize="12"
+                                                 FontWeight="SemiBold"
+                                                 IsChecked="{Binding IsUkrainianLanguage, Mode=TwoWay}">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                            <TextBlock Text="&#xE774;"
+                                                       FontFamily="{StaticResource IconFontFamily}"
+                                                       FontSize="13"
+                                                       Margin="0,0,6,0"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock Text="{loc:Loc SettingsLanguageUkrainian}"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+
+                                    <RadioButton Grid.Column="2"
+                                                 Style="{StaticResource FluentSegmentedRadioButtonStyle}"
+                                                 GroupName="AppLanguage"
+                                                 MinHeight="38"
+                                                 Padding="10,6"
+                                                 FontSize="12"
+                                                 FontWeight="SemiBold"
+                                                 IsChecked="{Binding IsEnglishLanguage, Mode=TwoWay}">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                            <TextBlock Text="&#xE774;"
+                                                       FontFamily="{StaticResource IconFontFamily}"
+                                                       FontSize="13"
+                                                       Margin="0,0,6,0"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock Text="{loc:Loc SettingsLanguageEnglish}"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                </Grid>
+                            </StackPanel>
+
+                            <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,12" />
+
                             <!-- Application Theme Selector (System / Light / Dark) -->
                             <StackPanel>
                                 <TextBlock Text="{loc:Loc SettingsThemeLabel}"

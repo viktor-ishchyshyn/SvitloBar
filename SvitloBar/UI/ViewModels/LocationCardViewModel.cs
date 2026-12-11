@@ -100,7 +100,7 @@ public sealed class LocationCardViewModel
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
-        string regionName = snapshot.Region?.GetDisplayName() ?? snapshot.Profile.RegionId;
+        string regionName = snapshot.Region?.GetDisplayName(preferEnglish: UiStrings.IsEnglish) ?? snapshot.Profile.RegionId;
         bool hasCustomLabel = !string.IsNullOrWhiteSpace(snapshot.Profile.Label);
         string title = hasCustomLabel ? snapshot.Profile.Label : regionName;
         string subtitle = hasCustomLabel ? regionName : string.Empty;
