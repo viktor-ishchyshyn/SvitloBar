@@ -7,6 +7,7 @@ using SvitloBar.Core.Parsing;
 using SvitloBar.Core.Scheduling;
 using SvitloBar.Core.Storage;
 using SvitloBar.Hosts;
+using SvitloBar.Hosts.Win32;
 using SvitloBar.Resources;
 using SvitloBar.Services;
 using SvitloBar.UI;
@@ -37,6 +38,9 @@ public partial class App : Application
     private FlyoutWindow? _flyoutWindow;
     private SettingsViewModel? _settingsViewModel;
     private SettingsWindow? _settingsWindow;
+    private FirstRunViewModel? _firstRunViewModel;
+    private FirstRunWindow? _firstRunWindow;
+    private bool _showFlyoutAfterFirstRun;
     private bool _flyoutStateDirty = true;
 
     /// <summary>
@@ -124,8 +128,15 @@ public partial class App : Application
         ThemeManager.Initialize(_coordinator.CurrentSettings.ThemeMode);
         UiStrings.LanguageChanged += OnLanguageChanged;
 
-        // Compact transient startup allocations (feed JSON parsing, settings bootstrap) once idle.
-        _memoryTrimmer.ScheduleIdleTrim(TimeSpan.FromSeconds(5));
+        if (_coordinator.NeedsFirstRunSetup)
+        {
+            OpenFirstRunWindow();
+        }
+        else
+        {
+            // Compact transient startup allocations (feed JSON parsing, settings bootstrap) once idle.
+            _memoryTrimmer.ScheduleIdleTrim(TimeSpan.FromSeconds(5));
+        }
     }
 
     /// <inheritdoc />
@@ -144,6 +155,14 @@ public partial class App : Application
 
         _memoryTrimmer?.Dispose();
         _memoryTrimmer = null;
+
+        if (_firstRunWindow is not null)
+        {
+            _firstRunWindow.Closed -= OnFirstRunWindowClosed;
+            _firstRunWindow.ForceClose();
+            _firstRunWindow = null;
+            _firstRunViewModel = null;
+        }
 
         if (_settingsWindow is not null)
         {
@@ -224,6 +243,7 @@ public partial class App : Application
                 return;
             }
 
+            _firstRunViewModel?.UpdateFromFeedState(_coordinator.CurrentFeed, _coordinator.IsOffline);
             _settingsViewModel?.RefreshFeedIfChanged(_coordinator.CurrentFeed);
 
             // Avoid rebuilding 96+ WPF timeline visuals inside a hidden flyout every 30 seconds;
@@ -409,6 +429,14 @@ public partial class App : Application
 
     private void OnSettingsWindowClosed(object? sender, EventArgs e)
     {
+        if (_firstRunWindow is not null)
+        {
+            _firstRunWindow.Closed -= OnFirstRunWindowClosed;
+            _firstRunWindow.ForceClose();
+            _firstRunWindow = null;
+            _firstRunViewModel = null;
+        }
+
         if (_settingsWindow is not null)
         {
             _settingsWindow.Closed -= OnSettingsWindowClosed;
@@ -427,7 +455,80 @@ public partial class App : Application
         ScheduleIdleMemoryTrimIfUiHidden();
     }
 
+    private void OpenFirstRunWindow()
+    {
+        if (_coordinator is null)
+        {
+            return;
+        }
+
+        _memoryTrimmer?.CancelScheduledTrim();
+        _showFlyoutAfterFirstRun = false;
+
+        _firstRunViewModel = new FirstRunViewModel(
+            initialSettings: _coordinator.CurrentSettings,
+            initialFeed: _coordinator.CurrentFeed,
+            initialIsOffline: _coordinator.IsOffline,
+            isWindows11: DwmWindowHelper.IsWindows11,
+            completeSetupAction: OnFirstRunCompleted,
+            refreshFeedAction: () => _coordinator is { } coordinator ? coordinator.RefreshNowAsync() : Task.CompletedTask,
+            previewThemeAction: mode => ThemeManager.ApplyTheme(mode),
+            previewLanguageAction: lang => UiStrings.ApplyLanguage(lang));
+
+        _firstRunWindow = new FirstRunWindow(_firstRunViewModel);
+        _firstRunWindow.Closed += OnFirstRunWindowClosed;
+        _firstRunWindow.Show();
+        _firstRunWindow.Activate();
+    }
+
+    private void OnFirstRunCompleted(AppSettings settings, bool completedByUser)
+    {
+        _showFlyoutAfterFirstRun = completedByUser;
+        _coordinator?.ApplySettings(settings);
+        ThemeManager.ApplyTheme(settings.ThemeMode);
+        if (UiStrings.CurrentLanguage != settings.Language)
+        {
+            UiStrings.ApplyLanguage(settings.Language);
+        }
+    }
+
+    private void OnFirstRunWindowClosed(object? sender, EventArgs e)
+    {
+        if (_firstRunWindow is not null)
+        {
+            _firstRunWindow.Closed -= OnFirstRunWindowClosed;
+            _firstRunWindow = null;
+        }
+
+        _firstRunViewModel = null;
+
+        if (_showFlyoutAfterFirstRun)
+        {
+            _showFlyoutAfterFirstRun = false;
+            _ = Dispatcher.InvokeAsync(ShowFlyoutAnchored, System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+        else
+        {
+            ScheduleIdleMemoryTrimIfUiHidden();
+        }
+    }
+
+    private void ShowFlyoutAnchored()
+    {
+        if (_flyoutViewModel is null || _coordinator is null)
+        {
+            return;
+        }
+
+        _memoryTrimmer?.CancelScheduledTrim();
+        EnsureFlyoutStateSynced();
+
+        FlyoutWindow flyout = EnsureFlyoutWindow();
+        flyout.ShowFlyout(_coordinator.GetHostAnchorBounds(), _coordinator.IsCursorOverHost);
+    }
+
     private bool IsUiIdle() =>
+        (_firstRunWindow is null || !_firstRunWindow.IsVisible) &&
         (_flyoutWindow is null || !_flyoutWindow.IsVisible) &&
         (_settingsWindow is null || !_settingsWindow.IsVisible);
 

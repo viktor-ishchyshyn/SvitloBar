@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using SvitloBar.Core.Diff;
@@ -74,16 +75,17 @@ public sealed class AppCoordinatorTests : IDisposable
             new ScheduleCalculator(clock),
             autostart,
             host,
-            uiDispatcher: static a => a());
+            uiDispatcher: static a => a(),
+            firstRunCulture: CultureInfo.GetCultureInfo("uk-UA"));
 
         await using (coordinator)
         {
             coordinator.Start(startBackgroundLoops: false);
 
-            // First-run autostart bootstrap applied and persisted.
-            Assert.True(autostart.Enabled);
-            Assert.Equal(1, autostart.SetCalls);
-            Assert.True(settingsStore.Load().FirstRunCompleted);
+            // First-run defers Registry autostart and settings persistence until onboarding completes.
+            Assert.True(coordinator.NeedsFirstRunSetup);
+            Assert.Equal(0, autostart.SetCalls);
+            Assert.False(settingsStore.Load().FirstRunCompleted);
 
             // Host initialized and immediately received cached Outage presentation (19:40 in 19:00–21:00 -> 1h 20m).
             Assert.True(host.Initialized);
@@ -91,6 +93,13 @@ public sealed class AppCoordinatorTests : IDisposable
             Assert.Equal(PowerStatus.Outage, host.LastPresentation.Status);
             Assert.Equal("1 год 20 хв", host.LastPresentation.ShortCountdownText);
             Assert.Contains("Львівська область", host.LastPresentation.TooltipText);
+
+            // Completing first-run setup persists settings, clears onboarding flag, and enables autostart.
+            coordinator.ApplySettings(coordinator.CurrentSettings);
+            Assert.False(coordinator.NeedsFirstRunSetup);
+            Assert.True(autostart.Enabled);
+            Assert.Equal(1, autostart.SetCalls);
+            Assert.True(settingsStore.Load().FirstRunCompleted);
 
             // Advancing clock offline and ticking updates countdown without network.
             clock.UtcNow = FakeClock.FromKyivLocal(2026, 12, 11, 20, 15);

@@ -43,6 +43,17 @@ public static class UiStrings
     public static bool IsEnglish => _currentLanguage == AppLanguage.English;
 
     /// <summary>
+    /// Resolves the initial UI language from Windows UI culture: Ukrainian for <c>uk</c>, English for all others.
+    /// </summary>
+    public static AppLanguage DetectSystemLanguage(CultureInfo? culture = null)
+    {
+        var effectiveCulture = culture ?? CultureInfo.CurrentUICulture;
+        return effectiveCulture.TwoLetterISOLanguageName.Equals("uk", StringComparison.OrdinalIgnoreCase)
+            ? AppLanguage.Ukrainian
+            : AppLanguage.English;
+    }
+
+    /// <summary>
     /// Switches the active UI language live and notifies subscribed XAML bindings and views.
     /// </summary>
     public static void ApplyLanguage(AppLanguage language, bool forceNotify = false)
@@ -468,6 +479,30 @@ public static class UiStrings
 
     /// <summary>Toast body for test notifications triggered from Settings.</summary>
     public static string NotificationTestBody => Get(nameof(NotificationTestBody));
+
+    /// <summary>First-run onboarding window title.</summary>
+    public static string FirstRunWindowTitle => Get(nameof(FirstRunWindowTitle));
+
+    /// <summary>First-run welcome headline.</summary>
+    public static string FirstRunWelcomeTitle => Get(nameof(FirstRunWelcomeTitle));
+
+    /// <summary>First-run short welcome subtitle.</summary>
+    public static string FirstRunWelcomeSubtitle => Get(nameof(FirstRunWelcomeSubtitle));
+
+    /// <summary>First-run primary location section title.</summary>
+    public static string FirstRunLocationSection => Get(nameof(FirstRunLocationSection));
+
+    /// <summary>First-run subtle loading message while fetching regions from feed.</summary>
+    public static string FirstRunLoadingFeedHint => Get(nameof(FirstRunLoadingFeedHint));
+
+    /// <summary>First-run offline error notice when the region list could not be loaded.</summary>
+    public static string FirstRunOfflineFeedHint => Get(nameof(FirstRunOfflineFeedHint));
+
+    /// <summary>First-run retry button label for reloading regions.</summary>
+    public static string FirstRunRetryButton => Get(nameof(FirstRunRetryButton));
+
+    /// <summary>First-run primary action button to save setup and open SvitloBar.</summary>
+    public static string FirstRunStartButton => Get(nameof(FirstRunStartButton));
 
     /// <summary>
     /// Looks up a localized string by resource key.

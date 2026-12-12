@@ -21,6 +21,13 @@ public static class DwmWindowHelper
     private const int DwmsbtTransientWindow = 3; // Windows 11 Acrylic
 
     /// <summary>
+    /// Indicates whether the current OS is Windows 11 (build 22000 or later).
+    /// </summary>
+    public static bool IsWindows11 =>
+        Environment.OSVersion.Version.Major > 10 ||
+        (Environment.OSVersion.Version.Major == 10 && Environment.OSVersion.Version.Build >= 22000);
+
+    /// <summary>
     /// Attempts to configure dark/light mode, rounded corners, and Windows 11 Acrylic backdrop on <paramref name="window"/>.
     /// Must be invoked once the window handle has been created (e.g. in <see cref="Window.OnSourceInitialized"/>).
     /// </summary>

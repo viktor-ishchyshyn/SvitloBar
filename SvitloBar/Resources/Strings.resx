@@ -466,4 +466,28 @@
   <data name="SettingsWriteFailed" xml:space="preserve">
     <value>Не вдалося зберегти налаштування. Зміни діятимуть до закриття застосунку.</value>
   </data>
+  <data name="FirstRunWindowTitle" xml:space="preserve">
+    <value>Ласкаво просимо — SvitloBar</value>
+  </data>
+  <data name="FirstRunWelcomeTitle" xml:space="preserve">
+    <value>Ласкаво просимо до SvitloBar</value>
+  </data>
+  <data name="FirstRunWelcomeSubtitle" xml:space="preserve">
+    <value>Оберіть область, чергу та вигляд застосунку для швидкого старту.</value>
+  </data>
+  <data name="FirstRunLocationSection" xml:space="preserve">
+    <value>Основна локація</value>
+  </data>
+  <data name="FirstRunLoadingFeedHint" xml:space="preserve">
+    <value>Завантаження списку областей…</value>
+  </data>
+  <data name="FirstRunOfflineFeedHint" xml:space="preserve">
+    <value>Немає з'єднання — список областей не завантажився. Можна повторити або продовжити й налаштувати пізніше.</value>
+  </data>
+  <data name="FirstRunRetryButton" xml:space="preserve">
+    <value>Повторити</value>
+  </data>
+  <data name="FirstRunStartButton" xml:space="preserve">
+    <value>Почати роботу</value>
+  </data>
 </root>

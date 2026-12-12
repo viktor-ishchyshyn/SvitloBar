@@ -466,4 +466,28 @@
   <data name="SettingsWriteFailed" xml:space="preserve">
     <value>Settings could not be saved. Changes will apply until the app closes.</value>
   </data>
+  <data name="FirstRunWindowTitle" xml:space="preserve">
+    <value>Welcome — SvitloBar</value>
+  </data>
+  <data name="FirstRunWelcomeTitle" xml:space="preserve">
+    <value>Welcome to SvitloBar</value>
+  </data>
+  <data name="FirstRunWelcomeSubtitle" xml:space="preserve">
+    <value>Choose your region, queue, and preferences to get started.</value>
+  </data>
+  <data name="FirstRunLocationSection" xml:space="preserve">
+    <value>Primary location</value>
+  </data>
+  <data name="FirstRunLoadingFeedHint" xml:space="preserve">
+    <value>Loading regions list…</value>
+  </data>
+  <data name="FirstRunOfflineFeedHint" xml:space="preserve">
+    <value>No internet connection — regions could not be loaded. Retry or continue and configure later.</value>
+  </data>
+  <data name="FirstRunRetryButton" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="FirstRunStartButton" xml:space="preserve">
+    <value>Get started</value>
+  </data>
 </root>

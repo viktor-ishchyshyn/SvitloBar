@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        xmlns:ui="clr-namespace:SvitloBar.UI"
         xmlns:loc="clr-namespace:SvitloBar.UI.Localization"
         Title="{loc:Loc SettingsWindowTitle}"
         Icon="pack://application:,,,/SvitloBar;component/Resources/Icons/SvitloBar.ico"
@@ -45,10 +46,12 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Image Source="pack://application:,,,/Resources/Icons/SvitloBar.ico"
+                    <Image Source="{x:Static ui:AppIconLoader.HighResAppIcon}"
                            Width="16"
                            Height="16"
                            RenderOptions.BitmapScalingMode="HighQuality"
+                           SnapsToDevicePixels="True"
+                           UseLayoutRounding="True"
                            Margin="0,0,9,0"
                            VerticalAlignment="Center" />
                     <TextBlock Text="{loc:Loc SettingsHeaderTitle}"

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Threading;
 using SvitloBar.Core.Diff;
@@ -29,6 +30,7 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
     private readonly OutageAlertScheduler? _alertScheduler;
     private readonly Action<Action> _uiDispatcher;
     private readonly TimeSpan _localTickInterval;
+    private readonly CultureInfo? _firstRunCulture;
 
     private readonly CancellationTokenSource _shutdownCts = new();
     private Task? _localTickTask;
@@ -95,6 +97,11 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
     public AppSettings CurrentSettings => _settings;
 
     /// <summary>
+    /// Indicates whether initial onboarding setup is still required (new install with no prior settings file).
+    /// </summary>
+    public bool NeedsFirstRunSetup { get; private set; }
+
+    /// <summary>
     /// Current schedule feed loaded from offline cache or latest network fetch.
     /// </summary>
     public ScheduleFeed? CurrentFeed { get; private set; }
@@ -131,7 +138,8 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
         IStatusHost statusHost,
         Action<Action>? uiDispatcher = null,
         TimeSpan? localTickInterval = null,
-        OutageAlertScheduler? alertScheduler = null)
+        OutageAlertScheduler? alertScheduler = null,
+        CultureInfo? firstRunCulture = null)
     {
         ArgumentNullException.ThrowIfNull(settingsStore);
         ArgumentNullException.ThrowIfNull(pollingService);
@@ -153,6 +161,7 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
         _alertScheduler = alertScheduler;
         _uiDispatcher = uiDispatcher ?? (static action => action());
         _localTickInterval = tickInterval;
+        _firstRunCulture = firstRunCulture;
     }
 
     /// <summary>
@@ -191,17 +200,15 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
                 _settings.AutostartEnabled = false;
             }
         }
-        UiStrings.ApplyLanguage(CurrentSettings.Language);
-        if (!CurrentSettings.FirstRunCompleted)
+        NeedsFirstRunSetup = !CurrentSettings.FirstRunCompleted;
+        if (NeedsFirstRunSetup)
         {
-            CurrentSettings.AutostartEnabled = true;
-            CurrentSettings.FirstRunCompleted = true;
-            TryApplyAutostart(enabled: true);
-            if (!_settingsStore.TrySave(CurrentSettings))
-            {
-                NotifySettingsWriteFailed();
-            }
+            // Detect initial display language from Windows UI culture; defer Registry autostart and persistence
+            // until the user confirms or dismisses the first-run onboarding window.
+            CurrentSettings.Language = UiStrings.DetectSystemLanguage(_firstRunCulture);
         }
+
+        UiStrings.ApplyLanguage(CurrentSettings.Language);
 
         // 2. Load offline cached feed immediately for zero-delay startup UI.
         _pollingService.InitializeFromCache();
@@ -281,6 +288,7 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             Interlocked.Increment(ref _stateVersion);
             _settings = updatedSettings;
+            NeedsFirstRunSetup = false;
             TryApplyAutostart(updatedSettings.AutostartEnabled);
             saved = _settingsStore.TrySave(updatedSettings);
         }
