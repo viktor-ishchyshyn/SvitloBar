@@ -2,49 +2,65 @@
 
 **English** | [Українська](README.uk.md)
 
-**SvitloBar** is a lightweight, native Windows 11 desktop utility built with **.NET 10** and **WPF** that tracks power outage schedules across Ukrainian regions, shows real-time power status in the system tray, and opens a modern Windows 11 Acrylic flyout with interactive 24-hour timelines.
+**SvitloBar** is a lightweight, native Windows 11 desktop utility built with **.NET 10** and **WPF** that tracks power outage schedules across Ukrainian regions, displays real-time power status in the system tray or directly on the Windows 11 taskbar, and opens a modern Fluent Acrylic flyout with interactive 24-hour timelines.
+
+---
+
+## Screenshots
+
+| Flyout (English) | Settings |
+| :---: | :---: |
+| ![SvitloBar Flyout](docs/screenshots/flyout-en.png) | ![SvitloBar Settings](docs/screenshots/settings.png) |
+
+**Taskbar Widget (Windows 11, experimental):**
+
+![SvitloBar Taskbar Widget](docs/screenshots/taskbar-widget.png)
 
 ---
 
 ## Features
 
-- **Windows 11 Fluent Dark UI:** Borderless Acrylic flyout (`DwmSetWindowAttribute`) positioned cleanly above the taskbar, matching native Windows 11 dark menus and rounded corners, with a **Pin** toggle and auto-close on focus loss.
-- **Interactive 24-Hour Timelines:** 48 half-hour segments (green = power ON, red = scheduled outage, yellow = possible power, gray = unknown), exact Kyiv current-time marker, 3-hour scale ticks, and contiguous interval hover tooltips. Tomorrow's timeline appears automatically once published and stays cleanly hidden otherwise.
-- **Multi-Location & Multi-Queue Profiles:** Monitor one or many schedules simultaneously — across different regions or multiple queues within the same region (e.g., two different queues in Lviv Oblast). Secondary locations appear as collapsible compact cards with 4px mini-timelines and swap into focus on click.
-- **Dynamic System Tray & Dark Context Menu:** Anti-aliased colored lightning tray icon with live countdown tooltip and a custom Windows 11 Fluent Dark WPF context menu.
+- **Windows 11 Fluent UI (System / Light / Dark):** Borderless Acrylic flyout (`DwmSetWindowAttribute`), native rounded corners, live System/Light/Dark theme switching, a **Pin** toggle, and automatic dismiss on focus loss.
+- **Bilingual Interface (Ukrainian & English):** Automatically detects Windows display language on first launch and switches live between Ukrainian and English in Settings without restarting.
+- **First-Run Onboarding:** Compact setup window on initial launch to pick language, theme, primary region/queue, startup preference, and Windows 11 taskbar mode.
+- **Interactive 24-Hour Timelines:** 48 half-hour segments (green = power ON, red = scheduled outage, yellow = possible power, gray = unknown), exact Kyiv current-time marker, 3-hour scale ticks, and contiguous interval hover tooltips. Tomorrow's timeline appears automatically once published.
+- **Multi-Location & Multi-Queue Profiles:** Track one or many schedules simultaneously — across different regions or multiple queues within the same region — with collapsible compact secondary cards, mini-timelines, one-click focus swap, and drag-free ordering.
+- **System Tray & Experimental Windows 11 Taskbar Widget:**
+  - **System Tray (Default):** Crisp colored lightning icon with live countdown tooltip and a custom Fluent WPF context menu.
+  - **Taskbar Widget (Experimental, Windows 11):** Pure native Win32 child layered window embedded in the taskbar with DPI/theme sync, sibling widget collision avoidance, optional hover-to-open flyout, and automatic fallback to tray.
 - **Native Windows 11 Toast & Sound Alerts:**
-  - Upcoming scheduled outage warnings (**15** or **30 minutes** ahead) with automatic deduplication.
-  - Schedule change notifications strictly scoped to your saved location profiles (ignoring updates in unrelated groups).
-  - Independent toggles for outage warnings, schedule changes, and alert sounds, with built-in default chime or custom `.wav` / `.mp3` files.
-- **Offline Resilience:** Polls the upstream feed every 5 minutes using `ETag` conditional requests and caches the latest schedule atomically under `%LocalAppData%\SvitloBar\`, so countdowns and timelines continue working during power and internet outages.
-- **Zero-Elevation Autostart:** Registers cleanly under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` on first run and can be toggled anytime in Settings.
+  - Configurable upcoming outage warnings (**1–120 minutes** ahead) with deduplication.
+  - Schedule change and emergency outage notifications scoped to either your **primary location** or **all saved locations**.
+  - Independent toggles for outage warnings, schedule changes, and alert sounds, with a built-in chime or custom `.wav` / `.mp3` files.
+- **Offline Resilience:** Polls the upstream feed every 5 minutes using `ETag` conditional requests and caches validated schedules atomically under `%LocalAppData%\SvitloBar\`, so countdowns and timelines continue working during power and internet outages.
+- **Zero-Elevation Setup & Autostart:** Per-user installation (`%LocalAppData%\Programs\SvitloBar`) and `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` autostart with no administrator rights required.
 
 ---
 
 ## Requirements
 
-- **OS:** Windows 11 (x64) — also works on Windows 10 2004+ (build `19041+`) with an automatic translucent dark fallback surface.
-- **Runtime:** None required for the standalone Single-File `SvitloBar.exe` release (self-contained). Building from source requires the **.NET 10 SDK**.
+- **OS:** Windows 11 (x64) — also works on Windows 10 2004+ (build `19041+`) in System Tray mode with an automatic translucent fallback surface.
+- **Runtime:** None required for the Installer or Portable release (self-contained). Building from source requires the **.NET 10 SDK**.
 
 ---
 
 ## Installation & Running
 
-### Option 1: Windows Installer — Recommended (GitHub Releases)
-1. Download `SvitloBar-Setup-vX.Y.Z.exe` from the latest GitHub Release.
+### Option 1: Windows Installer — Recommended ([GitHub Releases](https://github.com/viktor-ishchyshyn/SvitloBar/releases/latest))
+1. Download `SvitloBar-Setup-v1.0.0.exe` from the latest GitHub Release.
 2. Run the installer (no administrator rights required — installs per-user into `%LocalAppData%\Programs\SvitloBar`, adds a Start Menu shortcut, and supports clean in-place upgrades and uninstallation).
-3. On first launch, the onboarding window lets you pick your language, theme, region, queue, and startup preference.
+3. On first launch, choose your language, theme, region, queue, and startup preference in the onboarding window.
 
-### Option 2: Portable Single-File Executable (GitHub Releases)
-1. Download `SvitloBar-Portable-vX.Y.Z.exe` from the latest GitHub Release.
+### Option 2: Portable Single-File Executable ([GitHub Releases](https://github.com/viktor-ishchyshyn/SvitloBar/releases/latest))
+1. Download `SvitloBar-Portable-v1.0.0.exe` from the latest GitHub Release.
 2. Place it in any folder (for example `C:\Tools\SvitloBar\`) and double-click it — no installation or `.NET` runtime required.
-3. Click the lightning icon in the Windows system tray to open the flyout, or right-click it → **Settings** to manage your regions and queues.
+3. Click the lightning icon in the Windows system tray to open the flyout, or right-click it → **Settings** to manage your locations and alerts.
 
 ### Option 3: Build & Run from Source
 
 ```powershell
 # Clone the repository
-git clone https://github.com/<your-username>/SvitloBar.git
+git clone https://github.com/viktor-ishchyshyn/SvitloBar.git
 cd SvitloBar
 
 # Build and run tests
@@ -77,7 +93,8 @@ dotnet publish SvitloBar\SvitloBar.csproj -c Release -r win-x64 /p:PublishProfil
 
 ---
 
-## Data Storage & Source
+## Data Storage, Source & License
 
 - **Local settings & offline cache:** `%LocalAppData%\SvitloBar\` (`settings.json`, `last-feed.json`, `last-feed.meta.json`).
 - **Schedule Data Source:** Powered by [chaichuk/UA-power-outages-monitor](https://github.com/chaichuk/UA-power-outages-monitor) (`artifacts/last-message.json`).
+- **License:** Distributed under the [MIT License](LICENSE).
