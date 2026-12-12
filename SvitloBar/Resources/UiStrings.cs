@@ -461,6 +461,8 @@ public static class UiStrings
     /// <summary>Toast detail phrase when newly published tomorrow schedule has no outages.</summary>
     public static string NotificationTomorrowNoOutages => Get(nameof(NotificationTomorrowNoOutages));
 
+    public static string SettingsWriteFailed => Get(nameof(SettingsWriteFailed));
+
     /// <summary>Toast title for test notifications triggered from Settings.</summary>
     public static string NotificationTestTitle => Get(nameof(NotificationTestTitle));
 

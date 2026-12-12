@@ -112,7 +112,7 @@ public sealed class ScheduleDiffDetector
             // Today's schedule was retracted on the same day.
             changeKind |= ScheduleChangeKind.TodayScheduleChanged;
             affectedDates.Add(current.DateToday);
-            removedOutages.AddRange(ExtractOutageIntervals(prevMatchingToday));
+            // A withdrawn schedule is not evidence that power will be restored.
         }
 
         // 3. Date-aligned comparison for current.DateTomorrow.
@@ -138,7 +138,7 @@ public sealed class ScheduleDiffDetector
         {
             changeKind |= ScheduleChangeKind.TomorrowScheduleChanged;
             affectedDates.Add(current.DateTomorrow);
-            removedOutages.AddRange(ExtractOutageIntervals(prevMatchingTomorrow));
+            // No confirmed cancellations while the new schedule is unavailable.
         }
 
         if (changeKind == ScheduleChangeKind.None)
@@ -154,7 +154,8 @@ public sealed class ScheduleDiffDetector
             AffectedDates: affectedDates,
             AddedOutageIntervals: addedOutages,
             RemovedOutageIntervals: removedOutages,
-            NewTomorrowOutageIntervals: newTomorrowOutages);
+            NewTomorrowOutageIntervals: newTomorrowOutages,
+            TomorrowHasUnknownSlots: currTomorrow?.Slots.Any(slot => slot.State == SlotState.Unknown) == true);
     }
 
     private static IEnumerable<ScheduleInterval> ExtractOutageIntervals(DaySchedule day)
@@ -180,7 +181,7 @@ public sealed class ScheduleDiffDetector
         AppendContiguousMatchingSlots(
             dayStart,
             slotIndex => previousDay.Slots[slotIndex].State == SlotState.Outage
-                && currentDay.Slots[slotIndex].State != SlotState.Outage,
+                && currentDay.Slots[slotIndex].State is SlotState.PowerOn or SlotState.Possible,
             removedOutages);
     }
 

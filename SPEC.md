@@ -7,7 +7,7 @@
 - **Primary JSON Feed:** `https://raw.githubusercontent.com/chaichuk/UA-power-outages-monitor/main/artifacts/last-message.json`
 - **Supported Regions:** All regions available in the feed (including Lviv Oblast `lvivska-oblast`, Ternopil Oblast `ternopilska-oblast`, etc.) with subgroup selection (`1.1` – `6.2`), normalizing region-specific slot states into unified statuses.
 - **Polling & Offline Resilience:**
-  - Automatic background refresh every **10 minutes** + manual refresh button in the flyout.
+  - Automatic background refresh every **5 minutes** + manual refresh button in the flyout.
   - Persist the latest valid JSON response and user settings to `%LocalAppData%\SvitloBar\` so countdowns and timelines continue working offline during power outages.
 
 ## 3. Taskbar Integration (Two-Stage Architecture)

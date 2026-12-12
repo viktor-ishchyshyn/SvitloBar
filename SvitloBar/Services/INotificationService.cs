@@ -21,5 +21,6 @@ public interface INotificationService
     /// <param name="title">Bold Toast heading line.</param>
     /// <param name="body">Toast message body.</param>
     /// <param name="silent">When <c>true</c>, suppresses Windows' built-in Toast sound so custom/silent sound toggles apply cleanly.</param>
-    void ShowNotification(string title, string body, bool silent = true);
+    /// <returns>True when Windows accepted the notification for delivery.</returns>
+    bool ShowNotification(string title, string body, bool silent = true);
 }

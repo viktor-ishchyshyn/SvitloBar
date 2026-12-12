@@ -79,11 +79,11 @@ public sealed class NotificationService : INotificationService
     }
 
     /// <inheritdoc />
-    public void ShowNotification(string title, string body, bool silent = true)
+    public bool ShowNotification(string title, string body, bool silent = true)
     {
         if (string.IsNullOrWhiteSpace(title) && string.IsNullOrWhiteSpace(body))
         {
-            return;
+            return false;
         }
 
         Initialize();
@@ -98,11 +98,18 @@ public sealed class NotificationService : INotificationService
             toast.Activated += (_, _) => NotificationActivated?.Invoke(this, EventArgs.Empty);
 
             var notifier = ToastNotificationManager.CreateToastNotifier(AppUserModelId);
+            if (notifier.Setting != NotificationSetting.Enabled)
+            {
+                return false;
+            }
+
             notifier.Show(toast);
+            return true;
         }
-        catch
+        catch (Exception ex)
         {
-            // Never crash background polling or UI if Windows Notification Platform is disabled or unavailable.
+            System.Diagnostics.Trace.TraceWarning("Toast rejected: {0}", ex);
+            return false;
         }
     }
 
@@ -253,8 +260,8 @@ public sealed class NotificationService : INotificationService
                 var variant = PropVariant.FromString(AppUserModelId);
                 try
                 {
-                    propertyStore.SetValue(ref appIdKey, ref variant);
-                    propertyStore.Commit();
+                    Marshal.ThrowExceptionForHR(propertyStore.SetValue(ref appIdKey, ref variant));
+                    Marshal.ThrowExceptionForHR(propertyStore.Commit());
                 }
                 finally
                 {
@@ -269,9 +276,9 @@ public sealed class NotificationService : INotificationService
                 _ = Marshal.ReleaseComObject(shellLink);
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Non-fatal: HKCU AUMID registration already enables Windows 11 Toast notifications.
+            System.Diagnostics.Trace.TraceWarning("Shortcut registration failed: {0}", ex.Message);
         }
     }
 
@@ -318,11 +325,11 @@ public sealed class NotificationService : INotificationService
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IPropertyStore
     {
-        int GetCount(out uint propertyCount);
-        int GetAt(uint propertyIndex, out PropertyKey key);
-        int GetValue(ref PropertyKey key, out PropVariant value);
-        int SetValue(ref PropertyKey key, ref PropVariant value);
-        int Commit();
+        [PreserveSig] int GetCount(out uint propertyCount);
+        [PreserveSig] int GetAt(uint propertyIndex, out PropertyKey key);
+        [PreserveSig] int GetValue(ref PropertyKey key, out PropVariant value);
+        [PreserveSig] int SetValue(ref PropertyKey key, ref PropVariant value);
+        [PreserveSig] int Commit();
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
@@ -332,14 +339,25 @@ public sealed class NotificationService : INotificationService
         public uint PropertyId = propertyId;
     }
 
+    // The union must also fit a counted array (count and aligned pointer).
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CountedArray
+    {
+        public uint Count;
+        public IntPtr Data;
+    }
+
     [StructLayout(LayoutKind.Explicit)]
-    private struct PropVariant : IDisposable
+    internal struct PropVariant : IDisposable
     {
         [FieldOffset(0)]
         public ushort Vt;
 
         [FieldOffset(8)]
         public IntPtr PointerValue;
+
+        [FieldOffset(8)]
+        private CountedArray _array;
 
         public static PropVariant FromString(string value) => new()
         {

@@ -22,4 +22,5 @@ public sealed record ScheduleChangeEvent(
     IReadOnlyList<DateOnly> AffectedDates,
     IReadOnlyList<ScheduleInterval> AddedOutageIntervals,
     IReadOnlyList<ScheduleInterval> RemovedOutageIntervals,
-    IReadOnlyList<ScheduleInterval> NewTomorrowOutageIntervals);
+    IReadOnlyList<ScheduleInterval> NewTomorrowOutageIntervals,
+    bool TomorrowHasUnknownSlots = false);

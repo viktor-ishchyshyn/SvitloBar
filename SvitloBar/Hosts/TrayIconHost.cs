@@ -18,12 +18,19 @@ public sealed class TrayIconHost : IStatusHost
     /// </summary>
     public const int MaxTooltipLength = 127;
 
+    private readonly System.Windows.Threading.Dispatcher _owner = System.Windows.Threading.Dispatcher.CurrentDispatcher;
     private Forms.NotifyIcon? _notifyIcon;
     private TrayContextMenuController? _menuController;
     private Drawing.Icon? _currentIcon;
     private PowerStatus? _renderedStatus;
     private bool? _renderedOffline;
     private bool _disposed;
+    private readonly DispatcherCleanup _cleanup;
+
+    public TrayIconHost()
+    {
+        _cleanup = new DispatcherCleanup(_owner, DisposeCore);
+    }
 
     /// <inheritdoc />
     public event EventHandler? FlyoutRequested;
@@ -40,6 +47,7 @@ public sealed class TrayIconHost : IStatusHost
     /// <inheritdoc />
     public void Initialize()
     {
+        _owner.VerifyAccess();
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         if (_notifyIcon is not null)
@@ -66,6 +74,7 @@ public sealed class TrayIconHost : IStatusHost
     public void UpdateStatus(HostStatusPresentation presentation)
     {
         ArgumentNullException.ThrowIfNull(presentation);
+        _owner.VerifyAccess();
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         if (_notifyIcon is null)
@@ -83,7 +92,15 @@ public sealed class TrayIconHost : IStatusHost
             var nextIcon = TrayIconRenderer.CreateIcon(presentation.Status, presentation.IsOffline);
             var previousIcon = _currentIcon;
 
-            _notifyIcon.Icon = nextIcon;
+            try
+            {
+                _notifyIcon.Icon = nextIcon;
+            }
+            catch
+            {
+                nextIcon.Dispose();
+                throw;
+            }
             _currentIcon = nextIcon;
             _renderedStatus = presentation.Status;
             _renderedOffline = presentation.IsOffline;
@@ -128,13 +145,10 @@ public sealed class TrayIconHost : IStatusHost
     }
 
     /// <inheritdoc />
-    public void Dispose()
-    {
-        if (_disposed)
-        {
-            return;
-        }
+    public void Dispose() => _cleanup.Dispose();
 
+    private void DisposeCore()
+    {
         _disposed = true;
 
         _menuController?.Dispose();
@@ -180,7 +194,7 @@ public sealed class TrayIconHost : IStatusHost
         else if (e.Button == Forms.MouseButtons.Right)
         {
             _menuController ??= CreateMenuController();
-            _menuController.ShowAtCursor();
+            _menuController.ShowAtCursor(GetAnchorBounds());
         }
     }
 }

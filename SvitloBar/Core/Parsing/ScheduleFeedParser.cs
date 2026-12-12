@@ -45,7 +45,7 @@ public sealed class ScheduleFeedParser
                 return false;
             }
 
-            if (!TryReadDate(root, "date_today", out var dateToday))
+            if (!TryReadDate(root, "date_today", out var dateToday) || dateToday == DateOnly.MaxValue)
             {
                 error = "Feed JSON is missing a valid 'date_today' field (expected yyyy-MM-dd).";
                 return false;
@@ -53,6 +53,12 @@ public sealed class ScheduleFeedParser
 
             if (!TryReadDate(root, "date_tomorrow", out var dateTomorrow))
             {
+                if (root.TryGetProperty("date_tomorrow", out var supplied) && supplied.ValueKind != JsonValueKind.Null)
+                {
+                    error = "Invalid date_tomorrow value.";
+                    return false;
+                }
+
                 dateTomorrow = dateToday.AddDays(1);
             }
 
@@ -85,7 +91,7 @@ public sealed class ScheduleFeedParser
 
             return true;
         }
-        catch (JsonException ex)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             error = $"Malformed JSON payload: {ex.Message}";
             return false;

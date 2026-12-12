@@ -460,4 +460,10 @@
   <data name="SettingsLanguageEnglish" xml:space="preserve">
     <value>English</value>
   </data>
+  <data name="SettingsWidgetHover" xml:space="preserve">
+    <value>Відкривати вікно при наведенні на віджет</value>
+  </data>
+  <data name="SettingsWriteFailed" xml:space="preserve">
+    <value>Не вдалося зберегти налаштування. Зміни діятимуть до закриття застосунку.</value>
+  </data>
 </root>

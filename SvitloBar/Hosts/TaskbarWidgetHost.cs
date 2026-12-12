@@ -8,6 +8,13 @@ using SvitloBar.Resources;
 
 namespace SvitloBar.Hosts;
 
+internal enum WidgetSyncResult
+{
+    Success,
+    Deferred,
+    Failed
+}
+
 /// <summary>
 /// Experimental Stage 2 Windows 11 taskbar integration host powered by a pure native Win32 child layered window
 /// (<c>WS_CHILD | WS_CLIPSIBLINGS</c>, <c>WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW</c>) attached directly
@@ -52,6 +59,30 @@ public sealed class TaskbarWidgetHost : IHoverStatusHost
     private bool _isContextMenuOpen;
     private bool _isSyncing;
     private bool _disposed;
+    private readonly DispatcherCleanup _cleanup;
+    private bool _hoverEnabled;
+    private (string Text, double Scale, int Width)? _measurement;
+    private readonly Func<IntPtr, TaskbarShellSnapshot?> _captureShell;
+    internal event EventHandler<WidgetSyncResult>? SyncCompleted;
+    internal bool IsReady { get; private set; }
+    internal IntPtr BroadcastHandle => _broadcastSource?.Handle ?? IntPtr.Zero;
+
+    internal void QueuePresentation(HostStatusPresentation presentation) => _lastPresentation = presentation;
+
+    internal bool HoverEnabled
+    {
+        get => _hoverEnabled;
+        set
+        {
+            _hoverEnabled = value;
+            if (!value)
+            {
+                _hoverOpenTimer?.Stop();
+            }
+        }
+    }
+
+    internal void RequestResync() => ScheduleDebouncedResync();
 
     /// <inheritdoc />
     public event EventHandler? FlyoutRequested;
@@ -85,12 +116,14 @@ public sealed class TaskbarWidgetHost : IHoverStatusHost
     {
     }
 
-    internal TaskbarWidgetHost(Dispatcher dispatcher)
+    internal TaskbarWidgetHost(Dispatcher dispatcher, Func<IntPtr, TaskbarShellSnapshot?>? captureShell = null)
     {
         ArgumentNullException.ThrowIfNull(dispatcher);
         _dispatcher = dispatcher;
+        _captureShell = captureShell ?? TaskbarInterop.TryCaptureShellSnapshot;
         _taskbarCreatedMessage = TaskbarInterop.RegisterTaskbarCreatedMessage();
         _winEventCallback = OnWinEventReceived;
+        _cleanup = new DispatcherCleanup(_dispatcher, DisposeCore);
     }
 
     /// <inheritdoc />
@@ -98,15 +131,10 @@ public sealed class TaskbarWidgetHost : IHoverStatusHost
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
+        _dispatcher.VerifyAccess();
         if (_widgetWindow is not null)
         {
             return;
-        }
-
-        TaskbarShellSnapshot? initialShell = TaskbarInterop.TryCaptureShellSnapshot();
-        if (initialShell is null)
-        {
-            throw new InvalidOperationException("Windows taskbar handle (Shell_TrayWnd) is unavailable.");
         }
 
         try
@@ -127,7 +155,8 @@ public sealed class TaskbarWidgetHost : IHoverStatusHost
             _widgetWindow.LeftClicked += OnWidgetLeftClicked;
             _widgetWindow.RightClicked += OnWidgetRightClicked;
 
-            if (!AttachAndSyncWithShell(initialShell, forceRedraw: true, throwOnFailure: true))
+            // Keep the listener and discovery timer alive even if Explorer is still starting.
+            if (TryResync() == WidgetSyncResult.Failed)
             {
                 throw new InvalidOperationException("Initial native Win32 taskbar widget render failed.");
             }
@@ -169,24 +198,81 @@ public sealed class TaskbarWidgetHost : IHoverStatusHost
     }
 
     /// <inheritdoc />
-    public void UpdateStatus(HostStatusPresentation presentation)
+    public void UpdateStatus(HostStatusPresentation presentation) => TryUpdateStatus(presentation);
+
+    /// <inheritdoc />
+    public bool TryUpdateStatus(HostStatusPresentation presentation)
     {
         ArgumentNullException.ThrowIfNull(presentation);
         ObjectDisposedException.ThrowIf(_disposed, this);
-
-        _lastPresentation = presentation;
-
+        _dispatcher.VerifyAccess();
+        QueuePresentation(presentation);
         if (_widgetWindow is null)
         {
             Initialize();
+            return IsReady;
         }
 
-        if (_widgetWindow is null)
+        return TryResync() switch
         {
-            return;
+            WidgetSyncResult.Success => true,
+            WidgetSyncResult.Deferred => false,
+            _ => throw new InvalidOperationException("Widget render failed.")
+        };
+    }
+
+    private WidgetSyncResult TryResync()
+    {
+        if (_disposed || _widgetWindow is not { } widget)
+        {
+            return WidgetSyncResult.Deferred;
         }
 
-        AttachAndSyncWithShell(preCapturedShell: null, forceRedraw: false, throwOnFailure: false);
+        if (_isSyncing)
+        {
+            ScheduleDebouncedResync();
+            return WidgetSyncResult.Deferred;
+        }
+
+        _isSyncing = true;
+        try
+        {
+            var shell = _captureShell(widget.Handle);
+            if (shell is null || shell.TaskbarRect.IsEmpty)
+            {
+                return WidgetSyncResult.Deferred;
+            }
+
+            try
+            {
+                if (AttachAndSyncWithShell(shell, widget))
+                {
+                    IsReady = true;
+                    return WidgetSyncResult.Success;
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("Widget synchronization failed: {0}", ex);
+            }
+
+            // Explorer can disappear between capturing the HWND and using it.
+            var current = _captureShell(widget.Handle);
+            return current is null || current.TaskbarHandle != shell.TaskbarHandle ||
+                current.TaskbarProcessId != shell.TaskbarProcessId || current.TaskbarRect != shell.TaskbarRect ||
+                TaskbarInterop.IsDesktopTemporarilyUnavailable()
+                ? WidgetSyncResult.Deferred
+                : WidgetSyncResult.Failed;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning("Cannot inspect the taskbar: {0}", ex);
+            return WidgetSyncResult.Deferred;
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
     }
 
     /// <inheritdoc />
@@ -221,13 +307,10 @@ public sealed class TaskbarWidgetHost : IHoverStatusHost
         !_disposed && _widgetWindow is not null && _widgetWindow.IsCursorInside();
 
     /// <inheritdoc />
-    public void Dispose()
-    {
-        if (_disposed)
-        {
-            return;
-        }
+    public void Dispose() => _cleanup.Dispose();
 
+    private void DisposeCore()
+    {
         _disposed = true;
         CleanupInternal();
     }
@@ -394,32 +477,28 @@ public sealed class TaskbarWidgetHost : IHoverStatusHost
     {
         _resyncDebounceTimer?.Stop();
 
-        if (!_disposed)
-        {
-            AttachAndSyncWithShell(preCapturedShell: null, forceRedraw: false, throwOnFailure: false);
-        }
+        ResyncAndNotify();
     }
 
     private void OnRightShiftRecheckTick(object? sender, EventArgs e)
     {
         _rightShiftRecheckTimer?.Stop();
-
-        if (!_disposed)
-        {
-            AttachAndSyncWithShell(preCapturedShell: null, forceRedraw: false, throwOnFailure: false);
-        }
+        ResyncAndNotify();
     }
 
-    private void OnLateWidgetDiscoveryTick(object? sender, EventArgs e)
+    private void OnLateWidgetDiscoveryTick(object? sender, EventArgs e) => ResyncAndNotify();
+
+    private void ResyncAndNotify()
     {
         if (!_disposed)
         {
-            AttachAndSyncWithShell(preCapturedShell: null, forceRedraw: false, throwOnFailure: false);
+            var result = TryResync();
+            SyncCompleted?.Invoke(this, result);
         }
     }
 
     internal bool ShouldBlockHoverOpen =>
-        _disposed || _suppressHoverUntilLeave || _isContextMenuOpen || _menuController is { IsOpen: true };
+        _disposed || !HoverEnabled || _suppressHoverUntilLeave || _isContextMenuOpen || _menuController is { IsOpen: true };
 
     internal void SetContextMenuOpenForTest(bool isOpen) => _isContextMenuOpen = isOpen;
 
@@ -441,7 +520,7 @@ public sealed class TaskbarWidgetHost : IHoverStatusHost
             return;
         }
 
-        if (_isContextMenuOpen || _menuController is { IsOpen: true })
+        if (!HoverEnabled || _isContextMenuOpen || _menuController is { IsOpen: true })
         {
             return;
         }
@@ -524,7 +603,7 @@ public sealed class TaskbarWidgetHost : IHoverStatusHost
             FlyoutDismissRequested?.Invoke(this, EventArgs.Empty);
             if (_menuController is not null)
             {
-                _menuController.ShowAtCursor();
+                _menuController.ShowAtCursor(GetAnchorBounds());
             }
             else
             {
@@ -533,122 +612,95 @@ public sealed class TaskbarWidgetHost : IHoverStatusHost
         });
     }
 
-    private bool AttachAndSyncWithShell(TaskbarShellSnapshot? preCapturedShell, bool forceRedraw, bool throwOnFailure)
+    private bool AttachAndSyncWithShell(TaskbarShellSnapshot shell, NativeTaskbarWidgetWindow widget)
     {
-        if (_disposed || _isSyncing || _widgetWindow is null)
+        double dpiScale = shell.DpiScale > 0 ? shell.DpiScale : 1.0;
+        _lastDpiScale = dpiScale;
+
+        (PowerStatus status, string compactText, bool isOffline) = GetRenderInputs();
+
+        double taskbarHeightDips = shell.TaskbarRect.Height / dpiScale;
+        double pillHeightDips = TaskbarPlacementCalculator.CalculateRecommendedPillHeightDips(taskbarHeightDips);
+        int widgetHeightPx = Math.Max(16, (int)Math.Ceiling(pillHeightDips * dpiScale));
+        if (_measurement is not { } measured || measured.Text != compactText || measured.Scale != dpiScale)
+        {
+            _measurement = (compactText, dpiScale, TaskbarWidgetRenderer.MeasureWidthPx(compactText, dpiScale));
+        }
+
+        int widgetWidthPx = _measurement.Value.Width;
+        int gapPx = (int)Math.Round(GapFromNeighborsDips * dpiScale);
+
+        DateTime utcNow = DateTime.UtcNow;
+        bool isShellFlyoutOpen = TaskbarInterop.IsShellFlyoutActive();
+
+        bool needsAttach = !widget.IsAttached || widget.ParentTaskbarHandle != shell.TaskbarHandle;
+        if (needsAttach)
+        {
+            _trackedRightNeighbors.Clear();
+            _placementStabilizer.Reset();
+        }
+
+        IReadOnlyList<PixelRect> effectiveObstacles = ResolveEffectiveObstacles(
+            shell,
+            utcNow,
+            isShellFlyoutOpen,
+            out bool hasHiddenAliveNeighbor);
+
+        PixelRect? targetScreenBounds = TaskbarPlacementCalculator.CalculateWidgetBounds(
+            shell.TaskbarRect,
+            shell.TrayNotifyRect,
+            widgetWidthPx,
+            widgetHeightPx,
+            gapFromTrayPx: gapPx,
+            occupiedWidgetRects: effectiveObstacles);
+
+        if (targetScreenBounds is null || targetScreenBounds.Value.IsEmpty)
         {
             return false;
         }
 
-        _isSyncing = true;
-        try
+        StabilizedPlacementResult stabilized = _placementStabilizer.Stabilize(
+            targetScreenBounds.Value,
+            shell.TaskbarRect,
+            utcNow,
+            deferRightShiftWhileShellFlyoutOpen: isShellFlyoutOpen);
+
+        if (stabilized.NeedsRecheckAfterDelay || hasHiddenAliveNeighbor)
         {
-            TaskbarShellSnapshot? shell = preCapturedShell ?? TaskbarInterop.TryCaptureShellSnapshot(_widgetWindow.Handle);
-            if (shell is null || shell.TaskbarRect.IsEmpty)
+            if (_rightShiftRecheckTimer is { IsEnabled: false })
             {
-                return false;
+                _rightShiftRecheckTimer.Start();
             }
-
-            double dpiScale = shell.DpiScale > 0 ? shell.DpiScale : 1.0;
-            _lastDpiScale = dpiScale;
-
-            (PowerStatus status, string compactText, bool isOffline) = GetRenderInputs();
-
-            double taskbarHeightDips = shell.TaskbarRect.Height / dpiScale;
-            double pillHeightDips = TaskbarPlacementCalculator.CalculateRecommendedPillHeightDips(taskbarHeightDips);
-            int widgetHeightPx = Math.Max(16, (int)Math.Ceiling(pillHeightDips * dpiScale));
-            int widgetWidthPx = TaskbarWidgetRenderer.MeasureWidthPx(compactText, dpiScale);
-            int gapPx = (int)Math.Round(GapFromNeighborsDips * dpiScale);
-
-            DateTime utcNow = DateTime.UtcNow;
-            bool isShellFlyoutOpen = TaskbarInterop.IsShellFlyoutActive();
-
-            bool needsAttach = !_widgetWindow.IsAttached || _widgetWindow.ParentTaskbarHandle != shell.TaskbarHandle;
-            if (needsAttach)
-            {
-                _trackedRightNeighbors.Clear();
-                _placementStabilizer.Reset();
-            }
-
-            IReadOnlyList<PixelRect> effectiveObstacles = ResolveEffectiveObstacles(
-                shell,
-                utcNow,
-                isShellFlyoutOpen,
-                out bool hasHiddenAliveNeighbor);
-
-            PixelRect? targetScreenBounds = TaskbarPlacementCalculator.CalculateWidgetBounds(
-                shell.TaskbarRect,
-                shell.TrayNotifyRect,
-                widgetWidthPx,
-                widgetHeightPx,
-                gapFromTrayPx: gapPx,
-                occupiedWidgetRects: effectiveObstacles);
-
-            if (targetScreenBounds is null || targetScreenBounds.Value.IsEmpty)
-            {
-                return false;
-            }
-
-            StabilizedPlacementResult stabilized = _placementStabilizer.Stabilize(
-                targetScreenBounds.Value,
-                shell.TaskbarRect,
-                utcNow,
-                deferRightShiftWhileShellFlyoutOpen: isShellFlyoutOpen);
-
-            if (stabilized.NeedsRecheckAfterDelay || hasHiddenAliveNeighbor)
-            {
-                if (_rightShiftRecheckTimer is { IsEnabled: false })
-                {
-                    _rightShiftRecheckTimer.Start();
-                }
-            }
-            else
-            {
-                _rightShiftRecheckTimer?.Stop();
-            }
-
-            PixelRect effectiveScreenBounds = stabilized.Bounds;
-            UpdateTrackedRightNeighbors(shell, effectiveScreenBounds);
-            PixelRect clientBounds = TaskbarPlacementCalculator.ToClientRect(effectiveScreenBounds, shell.TaskbarRect);
-
-            if (needsAttach)
-            {
-                try
-                {
-                    _widgetWindow.AttachToTaskbar(shell.TaskbarHandle, clientBounds);
-                    forceRedraw = true;
-                }
-                catch
-                {
-                    if (throwOnFailure)
-                    {
-                        throw;
-                    }
-
-                    return false;
-                }
-            }
-
-            _trackedTaskbarHwnd = shell.TaskbarHandle;
-            _trackedTrayNotifyHwnd = shell.TrayNotifyHandle;
-            _trackedRebarHwnd = shell.RebarHandle;
-            _lastScreenBoundsPx = effectiveScreenBounds;
-
-            SyncScopedWinEventHooks(shell.TaskbarProcessId, shell.ExternalWidgetProcessIds);
-
-            return _widgetWindow.RenderAndPosition(
-                status,
-                compactText,
-                isOffline,
-                shell.Theme,
-                clientBounds,
-                dpiScale,
-                forceRedraw);
         }
-        finally
+        else
         {
-            _isSyncing = false;
+            _rightShiftRecheckTimer?.Stop();
         }
+
+        PixelRect effectiveScreenBounds = stabilized.Bounds;
+        UpdateTrackedRightNeighbors(shell, effectiveScreenBounds);
+        PixelRect clientBounds = TaskbarPlacementCalculator.ToClientRect(effectiveScreenBounds, shell.TaskbarRect);
+
+        if (needsAttach)
+        {
+            widget.AttachToTaskbar(shell.TaskbarHandle, clientBounds);
+        }
+
+        _trackedTaskbarHwnd = shell.TaskbarHandle;
+        _trackedTrayNotifyHwnd = shell.TrayNotifyHandle;
+        _trackedRebarHwnd = shell.RebarHandle;
+        _lastScreenBoundsPx = effectiveScreenBounds;
+
+        SyncScopedWinEventHooks(shell.TaskbarProcessId, shell.ExternalWidgetProcessIds);
+
+        return widget.RenderAndPosition(
+            status,
+            compactText,
+            isOffline,
+            shell.Theme,
+            clientBounds,
+            dpiScale,
+            forceRedraw: needsAttach);
     }
 
     private IReadOnlyList<PixelRect> ResolveEffectiveObstacles(
@@ -777,62 +829,43 @@ public sealed class TaskbarWidgetHost : IHoverStatusHost
         UninstallAllWinEventHooks();
         _trackedExplorerPid = explorerPid;
 
-        if (explorerPid != 0)
+        foreach (uint pid in desiredPids)
         {
-            // Hook explorer.exe specifically for taskbar geometry changes, child widget creation/show/hide, and Z-order reorders.
-            AddHookIfValid(TaskbarInterop.InstallProcessWinEventHook(
-                TaskbarInterop.EventObjectLocationChange,
-                TaskbarInterop.EventObjectLocationChange,
-                explorerPid,
-                _winEventCallback));
-
-            AddHookIfValid(TaskbarInterop.InstallProcessWinEventHook(
-                TaskbarInterop.EventObjectCreate,
-                TaskbarInterop.EventObjectReorder,
-                explorerPid,
-                _winEventCallback));
-
-            _hookedProcessIds.Add(explorerPid);
-        }
-
-        // Hook each detected third-party taskbar widget PID individually so dynamic width changes
-        // (e.g., a Bluetooth battery widget expanding to "100%") shift SvitloBar smoothly with ~150ms debounce.
-        foreach (uint widgetPid in desiredPids)
-        {
-            if (widgetPid == explorerPid)
+            bool explorer = pid == explorerPid;
+            bool location = TryInstallHook(pid, TaskbarInterop.EventObjectLocationChange, TaskbarInterop.EventObjectLocationChange);
+            bool visibility = TryInstallHook(pid,
+                explorer ? TaskbarInterop.EventObjectCreate : TaskbarInterop.EventObjectShow,
+                explorer ? TaskbarInterop.EventObjectReorder : TaskbarInterop.EventObjectHide);
+            if (location && visibility)
             {
-                continue;
+                _hookedProcessIds.Add(pid);
             }
-
-            AddHookIfValid(TaskbarInterop.InstallProcessWinEventHook(
-                TaskbarInterop.EventObjectLocationChange,
-                TaskbarInterop.EventObjectLocationChange,
-                widgetPid,
-                _winEventCallback));
-
-            AddHookIfValid(TaskbarInterop.InstallProcessWinEventHook(
-                TaskbarInterop.EventObjectShow,
-                TaskbarInterop.EventObjectHide,
-                widgetPid,
-                _winEventCallback));
-
-            _hookedProcessIds.Add(widgetPid);
+            // Missing hooks are retried by periodic discovery. Rendering can still succeed.
         }
     }
 
-    private void AddHookIfValid(IntPtr hookHandle)
+    private bool TryInstallHook(uint pid, uint first, uint last)
     {
-        if (hookHandle != IntPtr.Zero)
+        var hook = TaskbarInterop.InstallProcessWinEventHook(first, last, pid, _winEventCallback);
+        if (hook == IntPtr.Zero)
         {
-            _winEventHooks.Add(hookHandle);
+            System.Diagnostics.Trace.TraceWarning("Failed to install WinEvent hook for PID {0}", pid);
+            return false;
         }
+
+        _winEventHooks.Add(hook);
+        return true;
     }
 
     private void UninstallAllWinEventHooks()
     {
+        _dispatcher.VerifyAccess();
         foreach (IntPtr hook in _winEventHooks)
         {
-            TaskbarInterop.UninstallWinEventHook(hook);
+            if (!TaskbarInterop.UninstallWinEventHook(hook))
+            {
+                System.Diagnostics.Trace.TraceWarning("Failed to remove WinEvent hook {0}", hook);
+            }
         }
 
         _winEventHooks.Clear();

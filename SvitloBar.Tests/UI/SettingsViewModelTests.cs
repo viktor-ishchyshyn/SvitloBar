@@ -411,6 +411,29 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
+    public void TickAndNotModified_KeepThemePreviewAndRegionSelection()
+    {
+        var feed = BuildMultiRegionFeed();
+        var settings = AppSettings.CreateDefault();
+        var preview = settings.ThemeMode;
+        var vm = new SettingsViewModel(settings, feed, _ => { }, previewThemeAction: mode => preview = mode);
+        vm.ThemeMode = AppThemeMode.Light;
+        vm.HostMode = StatusHostMode.TaskbarWidget;
+        vm.WidgetHoverOpensFlyout = true;
+        var selected = vm.SelectedRegion;
+        int mutations = 0;
+        vm.AvailableGroups.CollectionChanged += (_, _) => mutations++;
+        vm.AvailableRegions.CollectionChanged += (_, _) => mutations++;
+        vm.RefreshFeedIfChanged(feed);
+        vm.RefreshFeedIfChanged(feed with { FetchedAtUtc = feed.FetchedAtUtc.AddMinutes(5) });
+        Assert.Equal(AppThemeMode.Light, preview);
+        Assert.Equal(AppThemeMode.System, settings.ThemeMode);
+        Assert.Same(selected, vm.SelectedRegion);
+        Assert.Equal(0, mutations);
+        Assert.True(vm.BuildUpdatedSettings().WidgetHoverOpensFlyout);
+    }
+
+    [Fact]
     public void FluentLightTheme_LoadsAllControlStylesAndPaletteBrushesCleanly()
     {
         Exception? threadError = null;

@@ -460,4 +460,10 @@
   <data name="SettingsLanguageEnglish" xml:space="preserve">
     <value>English</value>
   </data>
+  <data name="SettingsWidgetHover" xml:space="preserve">
+    <value>Open the flyout when hovering over the widget</value>
+  </data>
+  <data name="SettingsWriteFailed" xml:space="preserve">
+    <value>Settings could not be saved. Changes will apply until the app closes.</value>
+  </data>
 </root>

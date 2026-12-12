@@ -69,6 +69,30 @@ public sealed class OutageAlertSchedulerTests
     }
 
     [Fact]
+    public void PropVariant_MatchesNativeSize()
+    {
+        Assert.Equal(IntPtr.Size == 8 ? 24 : 16,
+            System.Runtime.InteropServices.Marshal.SizeOf<NotificationService.PropVariant>());
+    }
+
+    [Fact]
+    public void RejectedToast_RetriesUntilAcceptedThenDeduplicates()
+    {
+        var notifications = new RecordingNotificationService { Accept = false };
+        var sound = new RecordingSoundService();
+        var scheduler = new OutageAlertScheduler(notifications, sound);
+        var snapshot = BuildSnapshotAt(Lviv11, 18, 50);
+        var settings = new AppSettings { Profiles = [Lviv11] };
+        Assert.Equal(0, scheduler.EvaluateSnapshots([snapshot], settings));
+        Assert.Empty(sound.PlayedPaths);
+        notifications.Accept = true;
+        Assert.Equal(1, scheduler.EvaluateSnapshots([snapshot], settings));
+        Assert.Equal(0, scheduler.EvaluateSnapshots([snapshot], settings));
+        Assert.Equal(2, notifications.Items.Count);
+        Assert.Single(sound.PlayedPaths);
+    }
+
+    [Fact]
     public void EvaluateSnapshots_15Vs30MinuteThresholdAndDeduplication_FiresOncePerOutage()
     {
         var notifications = new RecordingNotificationService();
@@ -316,9 +340,12 @@ public sealed class OutageAlertSchedulerTests
         {
         }
 
-        public void ShowNotification(string title, string body, bool silent = true)
+        public bool Accept { get; set; } = true;
+
+        public bool ShowNotification(string title, string body, bool silent = true)
         {
             Items.Add((title, body, silent));
+            return Accept;
         }
     }
 

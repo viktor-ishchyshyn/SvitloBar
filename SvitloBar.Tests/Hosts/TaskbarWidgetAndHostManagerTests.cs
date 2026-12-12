@@ -2,6 +2,9 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using System.Runtime.InteropServices;
 using SvitloBar.Core.Diff;
 using SvitloBar.Core.Models;
 using SvitloBar.Core.Scheduling;
@@ -298,6 +301,245 @@ public sealed class TaskbarWidgetAndHostManagerTests
         }
     }
 
+    [Fact]
+    public void FailedFirstRender_KeepsOldHostAndDisposesCandidate()
+    {
+        var tray = new StubStatusHost(StatusHostMode.TrayIcon, false);
+        var widget = new StubStatusHost(StatusHostMode.TaskbarWidget, false) { FailRender = true };
+        using var manager = new StatusHostManager(mode => mode == StatusHostMode.TrayIcon ? tray : widget);
+        manager.Initialize();
+        manager.UpdateStatus(new(PowerStatus.Unknown, "Home", "", "", "Home", false, false, null));
+
+        manager.SwitchMode(StatusHostMode.TaskbarWidget);
+        Assert.Same(tray, manager.ActiveHost);
+        Assert.False(tray.Disposed);
+        Assert.True(widget.Disposed);
+        int clicks = 0;
+        manager.FlyoutRequested += (_, _) => clicks++;
+        tray.RaiseFlyout();
+        Assert.Equal(1, clicks);
+    }
+
+    [Fact]
+    public void PersistentRenderFailure_ResetsOnSuccessAndFallsBackWithLatestPresentation()
+    {
+        var widget = new StubStatusHost(StatusHostMode.TaskbarWidget, false);
+        var tray = new StubStatusHost(StatusHostMode.TrayIcon, false);
+        using var manager = new StatusHostManager(mode => mode == StatusHostMode.TrayIcon ? tray : widget);
+        manager.SwitchMode(StatusHostMode.TaskbarWidget);
+        var status = new HostStatusPresentation(PowerStatus.Outage, "Home", "", "", "Home", false, false, null);
+        widget.FailRender = true;
+        Assert.Throws<InvalidOperationException>(() => manager.UpdateStatus(status));
+        widget.FailRender = false;
+        manager.UpdateStatus(status);
+        widget.FailRender = true;
+        Assert.Throws<InvalidOperationException>(() => manager.UpdateStatus(status));
+        Assert.Throws<InvalidOperationException>(() => manager.UpdateStatus(status));
+        Assert.Same(widget, manager.ActiveHost);
+        var latest = status with { Status = PowerStatus.PowerOn };
+        manager.UpdateStatus(latest);
+        Assert.True(widget.Disposed);
+        Assert.True(manager.UsedFallback);
+        Assert.Same(tray, manager.ActiveHost);
+        Assert.Equal(latest, tray.LastPresentation);
+    }
+
+    [Fact]
+    public void DeferredRender_DoesNotResetOrIncreaseFailureCount()
+    {
+        var widget = new StubStatusHost(StatusHostMode.TaskbarWidget, false);
+        var tray = new StubStatusHost(StatusHostMode.TrayIcon, false);
+        using var manager = new StatusHostManager(mode => mode == StatusHostMode.TrayIcon ? tray : widget);
+        manager.SwitchMode(StatusHostMode.TaskbarWidget);
+        var status = new HostStatusPresentation(PowerStatus.Outage, "Home", "", "", "Home", false, false, null);
+        widget.FailRender = true;
+        Assert.Throws<InvalidOperationException>(() => manager.UpdateStatus(status));
+        widget.DeferRender = true;
+        for (int i = 0; i < 10; i++)
+        {
+            Assert.False(manager.TryUpdateStatus(status));
+        }
+
+        Assert.Same(widget, manager.ActiveHost);
+        widget.DeferRender = false;
+        Assert.Throws<InvalidOperationException>(() => manager.UpdateStatus(status));
+        Assert.Same(widget, manager.ActiveHost);
+        Assert.True(manager.TryUpdateStatus(status));
+        Assert.Same(tray, manager.ActiveHost);
+    }
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
+
+    private static WidgetSyncResult NotifyTaskbarCreated(TaskbarWidgetHost widget)
+    {
+        var frame = new DispatcherFrame();
+        var timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        timeout.Tick += (_, _) => frame.Continue = false;
+        WidgetSyncResult? outcome = null;
+        void OnSync(object? sender, WidgetSyncResult result)
+        {
+            outcome = result;
+            frame.Continue = false;
+        }
+
+        widget.SyncCompleted += OnSync;
+        try
+        {
+            int message = TaskbarInterop.RegisterTaskbarCreatedMessage();
+            Assert.NotEqual(0, message);
+            Assert.NotEqual(IntPtr.Zero, widget.BroadcastHandle);
+            timeout.Start();
+            SendMessage(widget.BroadcastHandle, message, IntPtr.Zero, IntPtr.Zero);
+            Dispatcher.PushFrame(frame);
+            Assert.NotNull(outcome);
+            return outcome.Value;
+        }
+        finally
+        {
+            timeout.Stop();
+            widget.SyncCompleted -= OnSync;
+        }
+    }
+
+    [Fact]
+    public async Task TaskbarCreated_RecoversAtSignInAndAfterRepeatedShellLoss()
+    {
+        await RunOnDispatcherAsync(dispatcher =>
+        {
+            TaskbarShellSnapshot? shell = null;
+            using var widget = new TaskbarWidgetHost(dispatcher, _ => shell);
+            var tray = new StubStatusHost(StatusHostMode.TrayIcon, false);
+            using var manager = new StatusHostManager(mode => mode == StatusHostMode.TrayIcon ? tray : widget);
+            manager.SwitchMode(StatusHostMode.TaskbarWidget);
+            Assert.Same(tray, manager.ActiveHost);
+            var listener = widget.BroadcastHandle;
+            var status = new HostStatusPresentation(PowerStatus.Outage, "Home", "", "", "Home", false, false, null);
+            manager.UpdateStatus(status);
+            Assert.Equal(status, tray.LastPresentation);
+
+            // Use hidden local HWNDs as the two successive taskbars. Never message the real shell.
+            using var first = CreateTestTaskbar();
+            shell = new TaskbarShellSnapshot(first.Handle, 0, 0, 0, new PixelRect(0, 0, 1000, 48),
+                default, default, 1, TaskbarThemeMode.Dark, []);
+            Assert.Equal(WidgetSyncResult.Success, NotifyTaskbarCreated(widget));
+            Assert.Same(widget, manager.ActiveHost);
+            Assert.True(tray.Disposed);
+            Assert.False(manager.UsedFallback);
+
+            first.Dispose();
+            shell = null;
+            for (int i = 0; i < 10; i++)
+            {
+                Assert.False(manager.TryUpdateStatus(status));
+            }
+
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.Equal(WidgetSyncResult.Deferred, NotifyTaskbarCreated(widget));
+            }
+
+            Assert.Same(widget, manager.ActiveHost);
+            Assert.Equal(listener, widget.BroadcastHandle);
+            using var second = CreateTestTaskbar();
+            shell = new TaskbarShellSnapshot(second.Handle, 0, 0, 0, new PixelRect(0, 0, 1000, 48),
+                default, default, 1, TaskbarThemeMode.Dark, []);
+            Assert.Equal(WidgetSyncResult.Success, NotifyTaskbarCreated(widget));
+            Assert.True(manager.TryUpdateStatus(status));
+            Assert.Same(widget, manager.ActiveHost);
+        });
+    }
+
+    private static HwndSource CreateTestTaskbar() => new(new HwndSourceParameters("TestTaskbar")
+    {
+        WindowStyle = unchecked((int)0x80000000),
+        Width = 1000,
+        Height = 48
+    });
+
+    [Fact]
+    public async Task ReentrantWidgetUpdates_AreDeferredWithoutReplacingTheHost()
+    {
+        await RunOnDispatcherAsync(dispatcher =>
+        {
+            using var parent = CreateTestTaskbar();
+            var shell = new TaskbarShellSnapshot(parent.Handle, 0, 0, 0, new PixelRect(0, 0, 1000, 48),
+                default, default, 1, TaskbarThemeMode.Dark, []);
+            Action? duringSync = null;
+            using var widget = new TaskbarWidgetHost(dispatcher, _ =>
+            {
+                duringSync?.Invoke();
+                return shell;
+            });
+            using var manager = new StatusHostManager(mode => mode == StatusHostMode.TaskbarWidget
+                ? widget : new StubStatusHost(mode, false));
+            manager.SwitchMode(StatusHostMode.TaskbarWidget);
+            var status = new HostStatusPresentation(PowerStatus.Outage, "Home", "", "", "Home", false, false, null);
+            var results = new List<bool>();
+            duringSync = () =>
+            {
+                duringSync = null;
+                for (int i = 0; i < 4; i++)
+                {
+                    results.Add(manager.TryUpdateStatus(status));
+                }
+            };
+
+            Assert.True(manager.TryUpdateStatus(status));
+            Assert.Equal(4, results.Count);
+            Assert.All(results, result => Assert.False(result));
+            Assert.Same(widget, manager.ActiveHost);
+        });
+    }
+
+    [Fact]
+    public async Task ChoosingTrayWhileWaitingForExplorer_CancelsAutomaticActivation()
+    {
+        await RunOnDispatcherAsync(dispatcher =>
+        {
+            using var widget = new TaskbarWidgetHost(dispatcher, _ => null);
+            var tray = new StubStatusHost(StatusHostMode.TrayIcon, false);
+            using var manager = new StatusHostManager(mode => mode == StatusHostMode.TrayIcon ? tray : widget);
+            manager.Initialize();
+            manager.SwitchMode(StatusHostMode.TaskbarWidget);
+            Assert.NotEqual(IntPtr.Zero, widget.BroadcastHandle);
+            manager.SwitchMode(StatusHostMode.TrayIcon);
+            Assert.Equal(IntPtr.Zero, widget.BroadcastHandle);
+            Assert.Same(tray, manager.ActiveHost);
+            Assert.False(tray.Disposed);
+            Assert.False(manager.UsedFallback);
+        });
+    }
+
+    private static async Task RunOnDispatcherAsync(Action<Dispatcher> test)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            try
+            {
+                try
+                {
+                    test(dispatcher);
+                }
+                finally
+                {
+                    dispatcher.InvokeShutdown();
+                }
+
+                done.TrySetResult();
+            }
+            catch (Exception ex)
+            {
+                done.TrySetException(ex);
+            }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(15));
+    }
+
     private sealed class StubStatusHost(StatusHostMode mode, bool throwOnInit) : IHoverStatusHost
     {
         public StatusHostMode Mode { get; } = mode;
@@ -325,7 +567,29 @@ public sealed class TaskbarWidgetAndHostManagerTests
             Initialized = true;
         }
 
-        public void UpdateStatus(HostStatusPresentation presentation) => LastPresentation = presentation;
+        public bool FailRender { get; set; }
+        public bool DeferRender { get; set; }
+
+        public bool TryUpdateStatus(HostStatusPresentation presentation)
+        {
+            if (DeferRender)
+            {
+                return false;
+            }
+
+            UpdateStatus(presentation);
+            return true;
+        }
+
+        public void UpdateStatus(HostStatusPresentation presentation)
+        {
+            if (FailRender)
+            {
+                throw new InvalidOperationException("Simulated render failure.");
+            }
+
+            LastPresentation = presentation;
+        }
 
         public Rect GetAnchorBounds() => Mode == StatusHostMode.TaskbarWidget
             ? new Rect(1500, 1036, 110, 40)
@@ -548,8 +812,12 @@ public sealed class TaskbarWidgetAndHostManagerTests
             try
             {
                 using var host = new TaskbarWidgetHost(System.Windows.Threading.Dispatcher.CurrentDispatcher);
+                Assert.True(host.ShouldBlockHoverOpen);
+                host.HoverEnabled = true;
                 Assert.False(host.ShouldBlockHoverOpen);
-
+                host.HoverEnabled = false;
+                Assert.True(host.ShouldBlockHoverOpen);
+                host.HoverEnabled = true;
                 host.SetContextMenuOpenForTest(true);
                 Assert.True(host.ShouldBlockHoverOpen);
 

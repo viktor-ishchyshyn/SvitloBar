@@ -58,6 +58,17 @@ public sealed class StorageTests : IDisposable
         // Attempt to save invalid JSON -> must throw and leave prior valid cache untouched.
         await Assert.ThrowsAsync<FormatException>(() => store.SaveAsync("{broken", fetchedAt.AddMinutes(10)));
 
+        string empty = TestFeedBuilder.BuildFeedJson(today, tomorrow);
+        await Assert.ThrowsAsync<FormatException>(() => store.SaveAsync(empty, fetchedAt));
+        var unknown = TestFeedBuilder.BuildFeedJson(today, tomorrow,
+            TestFeedBuilder.BuildRegionObject("kyiv", "Kyiv", "Kyiv", false, new()
+            {
+                ["1.1"] = new() { ["2026-12-11"] = TestFeedBuilder.BuildSlotsMap(0) }
+            }));
+        Assert.Throws<FormatException>(() => store.Save(unknown, fetchedAt));
+        Assert.Throws<FormatException>(() => store.Save(validJson.Replace("2026-12-12", "2026-12-13"), fetchedAt));
+        Assert.Equal(validJson, File.ReadAllText(_paths.FeedCacheFilePath));
+
         var stillLoaded = store.TryLoad();
         Assert.NotNull(stillLoaded);
         Assert.Equal("\"etag-1\"", stillLoaded.Metadata.ETag);
@@ -76,8 +87,13 @@ public sealed class StorageTests : IDisposable
         File.WriteAllText(_paths.FeedCacheFilePath, "{corrupted");
         Assert.Null(store.TryLoad());
 
+        // Malformed UTF-16 unpaired surrogate in JSON string returns null without throwing.
+        File.WriteAllText(_paths.FeedCacheFilePath, """{"date_today":"2026-12-12","regions":[{"cpu":"x","name_ua":"\uD800","emergency":true}]}""");
+        Assert.Null(store.TryLoad());
+
         // Valid feed with missing/corrupted metadata still loads via file timestamp fallback.
-        var validJson = TestFeedBuilder.BuildFeedJson(new DateOnly(2026, 12, 11), new DateOnly(2026, 12, 12));
+        var validJson = TestFeedBuilder.BuildFeedJson(new DateOnly(2026, 12, 11), new DateOnly(2026, 12, 12),
+            TestFeedBuilder.BuildRegionObject("kyiv", "Kyiv", "Kyiv", true, null));
         File.WriteAllText(_paths.FeedCacheFilePath, validJson);
         File.WriteAllText(_paths.FeedMetadataFilePath, "{corrupted-meta");
 
@@ -85,6 +101,14 @@ public sealed class StorageTests : IDisposable
         Assert.NotNull(loaded);
         Assert.Null(loaded.Metadata.ETag);
         Assert.NotEqual(default, loaded.Metadata.FetchedAtUtc);
+
+        store.Save(validJson, DateTimeOffset.UtcNow, "old");
+        // Simulate losing power after replacing the JSON but before replacing its metadata.
+        File.WriteAllText(_paths.FeedCacheFilePath, validJson.Replace("kyiv", "lviv"));
+        var recovered = store.TryLoad();
+        Assert.NotNull(recovered);
+        Assert.NotNull(recovered.Feed.GetRegion("lviv"));
+        Assert.Null(recovered.Metadata.ETag);
     }
 
     [Fact]
@@ -143,8 +167,16 @@ public sealed class StorageTests : IDisposable
         // Corrupt settings.json -> recovers cleanly to defaults.
         File.WriteAllText(_paths.SettingsFilePath, "not-json!!!");
         var recovered = store.Load();
+        Assert.True(recovered.FirstRunCompleted);
         Assert.Single(recovered.Profiles);
         Assert.Equal(15, recovered.OutageWarningMinutes);
+
+        // Settings with only null/invalid profiles -> treated as recovery, not first run.
+        File.WriteAllText(_paths.SettingsFilePath, """{"profiles":[null],"autostartEnabled":false}""");
+        var recoveredInvalidProfiles = store.Load(out bool recoveredFlag);
+        Assert.True(recoveredFlag);
+        Assert.True(recoveredInvalidProfiles.FirstRunCompleted);
+        Assert.Single(recoveredInvalidProfiles.Profiles);
     }
 
     [Fact]

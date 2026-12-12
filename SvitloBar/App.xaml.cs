@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using System.Net.Http;
 using System.Windows;
 using SvitloBar.Core.Diff;
@@ -114,7 +115,10 @@ public partial class App : Application
         _coordinator.SettingsOpenRequested += OnSettingsOpenRequested;
         _coordinator.ExitRequested += (_, _) => InvokeOnUiThread(() => Shutdown(0));
 
+        _coordinator.SettingsWriteFailed += OnSettingsWriteFailed;
         _coordinator.Start();
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        SystemEvents.TimeChanged += OnTimeChanged;
 
         ThemeManager.ThemeChanged += OnThemeChanged;
         ThemeManager.Initialize(_coordinator.CurrentSettings.ThemeMode);
@@ -127,6 +131,13 @@ public partial class App : Application
     /// <inheritdoc />
     protected override void OnExit(ExitEventArgs e)
     {
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        SystemEvents.TimeChanged -= OnTimeChanged;
+        if (_coordinator is not null)
+        {
+            _coordinator.SettingsWriteFailed -= OnSettingsWriteFailed;
+        }
+
         UiStrings.LanguageChanged -= OnLanguageChanged;
         ThemeManager.ThemeChanged -= OnThemeChanged;
         ThemeManager.Shutdown();
@@ -184,6 +195,21 @@ public partial class App : Application
         base.OnExit(e);
     }
 
+    private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume)
+        {
+            OnTimeChanged(sender, e);
+        }
+    }
+
+    private void OnTimeChanged(object? sender, EventArgs e) =>
+        InvokeOnUiThread(() => _coordinator?.OnClockOrPowerChanged());
+
+    private void OnSettingsWriteFailed(object? sender, EventArgs e) =>
+        MessageBox.Show(UiStrings.SettingsWriteFailed, UiStrings.AppName,
+            MessageBoxButton.OK, MessageBoxImage.Warning);
+
     private void OnCoordinatorStateChanged()
     {
         if (_coordinator is null || _flyoutViewModel is null)
@@ -198,8 +224,7 @@ public partial class App : Application
                 return;
             }
 
-            ThemeManager.ApplyTheme(_coordinator.CurrentSettings.ThemeMode);
-            _settingsViewModel?.RefreshAvailableRegions(_coordinator.CurrentFeed);
+            _settingsViewModel?.RefreshFeedIfChanged(_coordinator.CurrentFeed);
 
             // Avoid rebuilding 96+ WPF timeline visuals inside a hidden flyout every 30 seconds;
             // defer state sync until the flyout is actually visible or about to open.

@@ -140,7 +140,7 @@ public static class TaskbarInterop
     public static TaskbarShellSnapshot? TryCaptureShellSnapshot(IntPtr excludeWidgetHwnd = default)
     {
         IntPtr taskbarHwnd = FindWindow("Shell_TrayWnd", null);
-        if (taskbarHwnd == IntPtr.Zero)
+        if (taskbarHwnd == IntPtr.Zero || !IsWindowVisible(taskbarHwnd))
         {
             return null;
         }
@@ -156,7 +156,10 @@ public static class TaskbarInterop
             return null;
         }
 
-        _ = GetWindowThreadProcessId(taskbarHwnd, out uint taskbarPid);
+        if (GetWindowThreadProcessId(taskbarHwnd, out uint taskbarPid) == 0)
+        {
+            return null;
+        }
 
         IntPtr trayNotifyHwnd = FindWindowEx(taskbarHwnd, IntPtr.Zero, "TrayNotifyWnd", null);
         PixelRect trayNotifyRect = trayNotifyHwnd != IntPtr.Zero && GetWindowRect(trayNotifyHwnd, out NativeRect rawTrayRect)
@@ -219,13 +222,8 @@ public static class TaskbarInterop
     /// <summary>
     /// Safely removes a previously installed WinEvent hook handle.
     /// </summary>
-    public static void UninstallWinEventHook(IntPtr hookHandle)
-    {
-        if (hookHandle != IntPtr.Zero)
-        {
-            _ = UnhookWinEvent(hookHandle);
-        }
-    }
+    public static bool UninstallWinEventHook(IntPtr hookHandle) =>
+        hookHandle == IntPtr.Zero || UnhookWinEvent(hookHandle);
 
     /// <summary>
     /// Returns <c>true</c> while a Windows 11 taskbar shell flyout (Quick Settings / Wi-Fi / Bluetooth,
@@ -445,6 +443,21 @@ public static class TaskbarInterop
         return default;
     }
 
+    // Both status hosts report screen DIPs relative to the primary taskbar.
+    internal static System.Windows.Forms.Screen ScreenFromAnchor(System.Windows.Rect? anchor)
+    {
+        if (anchor is not { Width: > 0 } bounds)
+        {
+            return System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position);
+        }
+
+        double scale = GetWindowDpiScale(FindWindow("Shell_TrayWnd", null));
+        var pixels = new System.Drawing.Rectangle(
+            (int)Math.Round(bounds.Left * scale), (int)Math.Round(bounds.Top * scale),
+            Math.Max(1, (int)Math.Round(bounds.Width * scale)), Math.Max(1, (int)Math.Round(bounds.Height * scale)));
+        return System.Windows.Forms.Screen.FromRectangle(pixels);
+    }
+
     private static double GetWindowDpiScale(IntPtr hwnd)
     {
         try
@@ -537,6 +550,21 @@ public static class TaskbarInterop
         public NativeRect RcWork;
         public uint DwFlags;
     }
+
+    // Consult this only after a failed render. A valid HWND may outlive an interactive desktop.
+    internal static bool IsDesktopTemporarilyUnavailable() =>
+        SHQueryUserNotificationState(out var state) == 0 &&
+        state is UserNotificationState.NotPresent or UserNotificationState.Busy or UserNotificationState.FullscreenDirect3D;
+
+    private enum UserNotificationState
+    {
+        NotPresent = 1,
+        Busy = 2,
+        FullscreenDirect3D = 3
+    }
+
+    [DllImport("shell32.dll", ExactSpelling = true)]
+    private static extern int SHQueryUserNotificationState(out UserNotificationState state);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr FindWindow(string? lpClassName, string? lpWindowName);

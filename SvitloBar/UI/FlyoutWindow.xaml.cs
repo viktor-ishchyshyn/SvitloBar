@@ -9,7 +9,6 @@ using System.Windows.Threading;
 using SvitloBar.Hosts.Win32;
 using SvitloBar.UI.Theming;
 using SvitloBar.UI.ViewModels;
-using Forms = System.Windows.Forms;
 
 namespace SvitloBar.UI;
 
@@ -426,7 +425,7 @@ public partial class FlyoutWindow : Window
     {
         try
         {
-            var screen = Forms.Screen.FromPoint(Forms.Cursor.Position);
+            var screen = TaskbarInterop.ScreenFromAnchor(_lastAnchorBounds);
             var pixelWorkArea = screen.WorkingArea;
 
             var source = PresentationSource.FromVisual(this);

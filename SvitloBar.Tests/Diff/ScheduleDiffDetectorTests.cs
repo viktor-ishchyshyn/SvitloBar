@@ -53,6 +53,22 @@ public sealed class ScheduleDiffDetectorTests
     }
 
     [Fact]
+    public void MissingOrUnknownSlots_DoNotConfirmCancellation()
+    {
+        var date = new DateOnly(2026, 12, 11);
+        ScheduleFeed WithDay(DaySchedule? day) =>
+            BuildFeed(date, (Lviv11.RegionId, "Lviv", false, [("1.1", day, null)]));
+        var before = WithDay(TestFeedBuilder.BuildDaySchedule(date, SlotState.Outage));
+        var unknown = WithDay(TestFeedBuilder.BuildDaySchedule(date, SlotState.Unknown));
+        foreach (var next in new[] { unknown, WithDay(null) })
+        {
+            var change = Assert.Single(_detector.DetectChanges(before, next, [Lviv11]));
+            Assert.Empty(change.RemovedOutageIntervals);
+            Assert.Equal(ScheduleChangeKind.TodayScheduleChanged, change.ChangeKind);
+        }
+    }
+
+    [Fact]
     public void DetectChanges_UnselectedGroupOrRegionModified_ReturnsEmpty()
     {
         var dec11 = new DateOnly(2026, 12, 11);

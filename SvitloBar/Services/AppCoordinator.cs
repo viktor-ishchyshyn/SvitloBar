@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Windows;
+using System.Windows.Threading;
 using SvitloBar.Core.Diff;
 using SvitloBar.Core.Models;
 using SvitloBar.Core.Scheduling;
@@ -9,7 +11,7 @@ using SvitloBar.Resources;
 namespace SvitloBar.Services;
 
 /// <summary>
-/// Central application coordinator connecting settings, offline feed cache, 10-minute background polling,
+/// Central application coordinator connecting settings, offline feed cache, 5-minute background polling,
 /// local 30-second countdown ticks, Registry autostart first-run setup, and the active <see cref="IStatusHost"/>.
 /// </summary>
 public sealed class AppCoordinator : IAsyncDisposable, IDisposable
@@ -32,7 +34,15 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
     private Task? _localTickTask;
     private HostStatusPresentation? _lastDispatchedPresentation;
     private bool _started;
-    private bool _disposed;
+    private volatile bool _disposed;
+    private readonly object _evaluationGate = new();
+    private long _stateVersion;
+    private DispatcherCleanup? _uiCleanup;
+    private readonly TaskCompletionSource _shutdownCompletion =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private volatile AppSettings _settings = AppSettings.CreateDefault();
+
+    public event EventHandler? SettingsWriteFailed;
 
     /// <summary>
     /// Raised whenever settings, feed data, or evaluated snapshots change.
@@ -82,12 +92,12 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
     /// <summary>
     /// Current normalized user settings.
     /// </summary>
-    public AppSettings CurrentSettings { get; private set; } = AppSettings.CreateDefault();
+    public AppSettings CurrentSettings => _settings;
 
     /// <summary>
     /// Current schedule feed loaded from offline cache or latest network fetch.
     /// </summary>
-    public ScheduleFeed? CurrentFeed => _pollingService.CurrentFeed;
+    public ScheduleFeed? CurrentFeed { get; private set; }
 
     /// <summary>
     /// Latest evaluated snapshots for all configured user profiles.
@@ -103,12 +113,12 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
     /// <summary>
     /// Indicates whether the latest network refresh failed and offline cached data is displayed.
     /// </summary>
-    public bool IsOffline => _pollingService.IsOffline;
+    public bool IsOffline { get; private set; }
 
     /// <summary>
     /// UTC timestamp of the most recent valid feed fetch or cache verification, if available.
     /// </summary>
-    public DateTimeOffset? LastUpdatedUtc => _pollingService.CurrentFeed?.FetchedAtUtc ?? _pollingService.LastCheckedUtc;
+    public DateTimeOffset? LastUpdatedUtc { get; private set; }
 
     /// <summary>
     /// Initializes a new <see cref="AppCoordinator"/>.
@@ -162,14 +172,35 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
         _started = true;
 
         // 1. Load settings, apply preferred UI language, and perform first-run autostart registration.
-        CurrentSettings = _settingsStore.Load();
+        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA &&
+            Dispatcher.FromThread(Thread.CurrentThread) is { } owner)
+        {
+            _uiCleanup = new DispatcherCleanup(owner, BeginShutdown);
+        }
+
+        _settings = _settingsStore.Load(out bool recovered);
+        if (recovered)
+        {
+            try
+            {
+                _settings.AutostartEnabled = _autostartService.IsEnabled();
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("Cannot read autostart during recovery: {0}", ex.Message);
+                _settings.AutostartEnabled = false;
+            }
+        }
         UiStrings.ApplyLanguage(CurrentSettings.Language);
         if (!CurrentSettings.FirstRunCompleted)
         {
             CurrentSettings.AutostartEnabled = true;
             CurrentSettings.FirstRunCompleted = true;
             TryApplyAutostart(enabled: true);
-            _settingsStore.Save(CurrentSettings);
+            if (!_settingsStore.TrySave(CurrentSettings))
+            {
+                NotifySettingsWriteFailed();
+            }
         }
 
         // 2. Load offline cached feed immediately for zero-delay startup UI.
@@ -190,6 +221,7 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
         }
         if (_statusHost is StatusHostManager hostManager)
         {
+            hostManager.SetHoverEnabled(CurrentSettings.WidgetHoverOpensFlyout);
             hostManager.SwitchMode(CurrentSettings.HostMode);
         }
         else
@@ -205,8 +237,9 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
             return;
         }
 
-        // 5. Start local countdown timer and 10-minute background feed polling.
-        _localTickTask = Task.Run(() => RunLocalTickLoopAsync(_shutdownCts.Token));
+        // 5. Start local countdown timer and 5-minute background feed polling.
+        var token = _shutdownCts.Token;
+        _localTickTask = Task.Run(() => RunLocalTickLoopAsync(token));
         _pollingService.Start(runImmediateRefresh: true);
     }
 
@@ -240,25 +273,43 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
         ArgumentNullException.ThrowIfNull(updatedSettings);
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        updatedSettings.Normalize();
+        updatedSettings = updatedSettings.NormalizedCopy();
         updatedSettings.FirstRunCompleted = true;
-
-        TryApplyAutostart(updatedSettings.AutostartEnabled);
-        _settingsStore.Save(updatedSettings);
-        CurrentSettings = updatedSettings;
-        UiStrings.ApplyLanguage(updatedSettings.Language);
+        bool saved;
+        lock (_evaluationGate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            Interlocked.Increment(ref _stateVersion);
+            _settings = updatedSettings;
+            TryApplyAutostart(updatedSettings.AutostartEnabled);
+            saved = _settingsStore.TrySave(updatedSettings);
+        }
 
         DispatchToUiSafely(() =>
         {
-            _lastDispatchedPresentation = null;
-            if (_statusHost is StatusHostManager hostManager)
+            if (!ReferenceEquals(updatedSettings, CurrentSettings))
             {
+                return;
+            }
+
+            UiStrings.ApplyLanguage(updatedSettings.Language);
+            if (!_disposed && ReferenceEquals(updatedSettings, CurrentSettings) &&
+                _statusHost is StatusHostManager hostManager)
+            {
+                hostManager.SetHoverEnabled(updatedSettings.WidgetHoverOpensFlyout);
                 hostManager.SwitchMode(updatedSettings.HostMode);
             }
         });
 
         RefreshEvaluationAndHost();
+        if (!saved)
+        {
+            NotifySettingsWriteFailed();
+        }
     }
+
+    private void NotifySettingsWriteFailed() =>
+        DispatchToUiSafely(() => SettingsWriteFailed?.Invoke(this, EventArgs.Empty));
 
     /// <summary>
     /// Persists lightweight flyout UI state preferences (Pin and secondary cards expansion)
@@ -270,15 +321,25 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (CurrentSettings.FlyoutPinned == flyoutPinned &&
-            CurrentSettings.SecondaryCardsExpanded == secondaryCardsExpanded)
+        bool saved;
+        lock (_evaluationGate)
         {
-            return;
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var settings = CurrentSettings;
+            if (settings.FlyoutPinned == flyoutPinned && settings.SecondaryCardsExpanded == secondaryCardsExpanded)
+            {
+                return;
+            }
+
+            settings.FlyoutPinned = flyoutPinned;
+            settings.SecondaryCardsExpanded = secondaryCardsExpanded;
+            saved = _settingsStore.TrySave(settings);
         }
 
-        CurrentSettings.FlyoutPinned = flyoutPinned;
-        CurrentSettings.SecondaryCardsExpanded = secondaryCardsExpanded;
-        _settingsStore.Save(CurrentSettings);
+        if (!saved)
+        {
+            NotifySettingsWriteFailed();
+        }
     }
 
     /// <summary>
@@ -291,55 +352,90 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
             return;
         }
 
-        var settings = CurrentSettings;
-        var feed = _pollingService.CurrentFeed;
-        var primaryProfile = settings.GetPrimaryProfile();
-
-        var snapshots = new List<LocationStatusSnapshot>(settings.Profiles.Count);
-        LocationStatusSnapshot? primarySnapshot = null;
-
-        foreach (var profile in settings.Profiles)
+        long version = Interlocked.Increment(ref _stateVersion);
+        DispatchToUiSafely(() =>
         {
-            var snapshot = _calculator.Evaluate(feed, profile);
-            snapshots.Add(snapshot);
-
-            if (profile.Id == primaryProfile.Id)
+            lock (_evaluationGate)
             {
-                primarySnapshot = snapshot;
+                if (_disposed || version != Interlocked.Read(ref _stateVersion))
+                {
+                    return;
+                }
+
+                EvaluateAndPublish(version);
             }
+
+            if (!_disposed && version == Interlocked.Read(ref _stateVersion))
+            {
+                StateChanged?.Invoke(this, EventArgs.Empty);
+            }
+        });
+    }
+
+    private void EvaluateAndPublish(long version)
+    {
+        var settings = CurrentSettings;
+        var (feed, offline, checkedAt) = _pollingService.ReadState();
+        var snapshots = settings.Profiles.Select(profile => _calculator.Evaluate(feed, profile)).ToArray();
+        var primary = snapshots.FirstOrDefault(snapshot => snapshot.Profile.IsPrimary) ?? snapshots.FirstOrDefault();
+
+        if (_disposed || version != Interlocked.Read(ref _stateVersion))
+        {
+            return;
         }
 
-        primarySnapshot ??= snapshots.FirstOrDefault();
-
+        CurrentFeed = feed;
+        IsOffline = offline;
+        LastUpdatedUtc = feed?.FetchedAtUtc ?? checkedAt;
         CurrentSnapshots = snapshots;
-        PrimarySnapshot = primarySnapshot;
-
+        PrimarySnapshot = primary;
         try
         {
             _alertScheduler?.EvaluateSnapshots(snapshots, settings);
         }
-        catch
+        catch (Exception ex)
         {
-            // Never let alert evaluation interrupt status rendering or polling.
+            Trace.TraceError("Alert evaluation failed: {0}", ex);
         }
 
-        HostStatusPresentation? presentation = primarySnapshot is not null
-            ? StatusPresentationBuilder.Build(
-                primarySnapshot,
-                _pollingService.IsOffline,
-                feed?.FetchedAtUtc ?? _pollingService.LastCheckedUtc)
-            : null;
-
-        DispatchToUiSafely(() =>
+        if (primary is not null)
         {
-            if (presentation is not null && !Equals(_lastDispatchedPresentation, presentation))
+            var presentation = StatusPresentationBuilder.Build(primary, offline, LastUpdatedUtc);
+            if (!Equals(_lastDispatchedPresentation, presentation))
             {
-                _lastDispatchedPresentation = presentation;
-                _statusHost.UpdateStatus(presentation);
+                try
+                {
+                    // A deferred host may still replay this request on TaskbarCreated.
+                    // Invalidate the cache even if the next tick reverts to the previous status.
+                    _lastDispatchedPresentation = null;
+                    if (_statusHost.TryUpdateStatus(presentation))
+                    {
+                        _lastDispatchedPresentation = presentation;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // Retry on the next tick.
+                    Trace.TraceWarning("Status update failed: {0}", ex);
+                }
             }
+        }
+    }
 
-            StateChanged?.Invoke(this, EventArgs.Empty);
-        });
+    internal void OnClockOrPowerChanged()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        RefreshEvaluationAndHost();
+        if (_statusHost is StatusHostManager manager)
+        {
+            manager.RequestWidgetResync();
+        }
+
+        _ = TriggerManualRefreshSafelyAsync();
     }
 
     private async Task RunLocalTickLoopAsync(CancellationToken cancellationToken)
@@ -367,27 +463,14 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
 
     private void OnFeedUpdated(object? sender, FeedRefreshOutcome outcome)
     {
-        try
-        {
-            RefreshEvaluationAndHost();
-        }
-        catch
-        {
-            // Keep polling notifications resilient if UI is shutting down.
-        }
-
+        RefreshEvaluationAndHost();
         if (outcome.Changes.Count > 0)
         {
-            try
+            DispatchToUiSafely(() =>
             {
                 _alertScheduler?.HandleScheduleChanges(outcome.Changes, CurrentSettings);
-            }
-            catch
-            {
-                // Keep polling notifications resilient if Toast/sound subsystem fails.
-            }
-
-            DispatchToUiSafely(() => ScheduleChangesDetected?.Invoke(this, outcome.Changes));
+                ScheduleChangesDetected?.Invoke(this, outcome.Changes);
+            });
         }
     }
 
@@ -404,13 +487,20 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
             {
                 if (!_disposed)
                 {
-                    action();
+                    try
+                    {
+                        action();
+                    }
+                    catch (Exception ex)
+                    {
+                        Trace.TraceError("Dispatched status action failed: {0}", ex);
+                    }
                 }
             });
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore dispatch errors if the UI dispatcher is shutting down.
+            Trace.TraceWarning("UI dispatch failed: {0}", ex);
         }
     }
 
@@ -476,58 +566,83 @@ public sealed class AppCoordinator : IAsyncDisposable, IDisposable
         {
             _autostartService.SetEnabled(enabled);
         }
-        catch
+        catch (Exception ex)
         {
-            // Do not crash app startup if Registry access is restricted by group policy.
+            Trace.TraceWarning("Autostart update failed: {0}", ex.Message);
         }
     }
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (_disposed)
+        if (_uiCleanup is { } cleanup)
         {
-            return;
+            cleanup.Dispose();
+        }
+        else
+        {
+            BeginShutdown();
         }
 
-        _disposed = true;
-        _shutdownCts.Cancel();
+        return new ValueTask(_shutdownCompletion.Task);
+    }
 
-        UnhookEvents();
+    private void BeginShutdown()
+    {
+        lock (_evaluationGate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
 
-        if (_localTickTask is not null)
+            _disposed = true;
+        }
+
+        _ = FinishShutdownAsync();
+    }
+
+    private async Task FinishShutdownAsync()
+    {
+        try
         {
             try
             {
+                UnhookEvents();
+                _statusHost.Dispose();
+            }
+            finally
+            {
+                await StopWorkersAsync().ConfigureAwait(false);
+            }
+
+            _shutdownCompletion.TrySetResult();
+        }
+        catch (Exception ex)
+        {
+            _shutdownCompletion.TrySetException(ex);
+        }
+    }
+
+    private async Task StopWorkersAsync()
+    {
+        try
+        {
+            _shutdownCts.Cancel();
+            await _pollingService.DisposeAsync().ConfigureAwait(false);
+            if (_localTickTask is not null)
+            {
                 await _localTickTask.ConfigureAwait(false);
             }
-            catch (OperationCanceledException)
-            {
-            }
         }
-
-        await _pollingService.DisposeAsync().ConfigureAwait(false);
-        _statusHost.Dispose();
-        _shutdownCts.Dispose();
+        finally
+        {
+            _shutdownCts.Dispose();
+        }
     }
 
     /// <inheritdoc />
-    public void Dispose()
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
-        _disposed = true;
-        _shutdownCts.Cancel();
-
-        UnhookEvents();
-
-        _pollingService.Dispose();
-        _statusHost.Dispose();
-        _shutdownCts.Dispose();
-    }
+    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
 
     private void UnhookEvents()
     {

@@ -57,6 +57,7 @@ internal sealed class NativeTaskbarWidgetWindow : IDisposable
 
     private static int _classSequence;
 
+    private readonly System.Windows.Threading.Dispatcher _owner = System.Windows.Threading.Dispatcher.CurrentDispatcher;
     private readonly string _className;
     private readonly IntPtr _hInstance;
     private readonly IntPtr _handCursor;
@@ -73,6 +74,7 @@ internal sealed class NativeTaskbarWidgetWindow : IDisposable
     private PixelRect _lastClientBounds;
     private DateTime _lastLeftClickUtc = DateTime.MinValue;
     private bool _disposed;
+    private readonly DispatcherCleanup _cleanup;
 
     // Cached current visual inputs so mouse hover/press transitions can repaint immediately without re-querying shell.
     private PowerStatus _currentStatus = PowerStatus.Unknown;
@@ -113,6 +115,7 @@ internal sealed class NativeTaskbarWidgetWindow : IDisposable
         _hInstance = GetModuleHandle(null);
         _handCursor = LoadCursor(IntPtr.Zero, new IntPtr(IdcHand));
         _wndProcDelegate = WndProc;
+        _cleanup = new DispatcherCleanup(_owner, DisposeCore);
     }
 
     /// <summary>
@@ -123,6 +126,7 @@ internal sealed class NativeTaskbarWidgetWindow : IDisposable
     /// </summary>
     public void AttachToTaskbar(IntPtr shellTrayWnd, PixelRect initialClientBounds)
     {
+        _owner.VerifyAccess();
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         if (shellTrayWnd == IntPtr.Zero || !TaskbarInterop.IsWindowHandleValid(shellTrayWnd))
@@ -185,7 +189,10 @@ internal sealed class NativeTaskbarWidgetWindow : IDisposable
             if (hwnd != IntPtr.Zero)
             {
                 _ = SetParent(hwnd, IntPtr.Zero);
-                _ = DestroyWindow(hwnd);
+                if (!DestroyWindow(hwnd))
+                {
+                    System.Diagnostics.Trace.TraceWarning("Failed to destroy widget: {0}", Marshal.GetLastWin32Error());
+                }
             }
 
             throw new InvalidOperationException("Failed to attach native WS_CHILD layered widget to Shell_TrayWnd.");
@@ -226,7 +233,6 @@ internal sealed class NativeTaskbarWidgetWindow : IDisposable
         _currentDpiScale = dpiScale > 0 ? dpiScale : 1.0;
 
         bool boundsChanged = !_hasPositioned || clientBounds != _lastClientBounds;
-        _lastClientBounds = clientBounds;
 
         bool renderedOk = RenderCurrentStateIfChanged(clientBounds, forceRedraw);
         if (!renderedOk)
@@ -236,7 +242,7 @@ internal sealed class NativeTaskbarWidgetWindow : IDisposable
 
         if (boundsChanged || forceRedraw)
         {
-            _ = SetWindowPos(
+            _hasPositioned = SetWindowPos(
                 _hwnd,
                 HwndTop,
                 clientBounds.Left,
@@ -244,11 +250,16 @@ internal sealed class NativeTaskbarWidgetWindow : IDisposable
                 clientBounds.Width,
                 clientBounds.Height,
                 SwpNoActivate | SwpShowWindow);
-            _hasPositioned = true;
+            if (!_hasPositioned)
+            {
+                return false;
+            }
+
+            _lastClientBounds = clientBounds;
         }
         else
         {
-            EnsureTopChildZOrder();
+            return EnsureTopChildZOrder();
         }
 
         return true;
@@ -258,19 +269,9 @@ internal sealed class NativeTaskbarWidgetWindow : IDisposable
     /// Ensures this child widget remains above <c>DesktopWindowContentBridge</c> among <c>Shell_TrayWnd</c>'s
     /// direct children without triggering any repaint or resize.
     /// </summary>
-    public void EnsureTopChildZOrder()
-    {
-        if (!IsAttached)
-        {
-            return;
-        }
-
-        // If another sibling child moved ahead of us in Shell_TrayWnd's child Z-order, raise back to HWND_TOP.
-        if (GetWindow(_hwnd, GwHwndPrev) != IntPtr.Zero)
-        {
-            _ = SetWindowPos(_hwnd, HwndTop, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
-        }
-    }
+    private bool EnsureTopChildZOrder() =>
+        IsAttached && (GetWindow(_hwnd, GwHwndPrev) == IntPtr.Zero ||
+            SetWindowPos(_hwnd, HwndTop, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate));
 
     /// <summary>
     /// Returns the widget's live physical screen rectangle via <c>GetWindowRect</c>.
@@ -292,20 +293,20 @@ internal sealed class NativeTaskbarWidgetWindow : IDisposable
     public bool IsCursorInside() => IsAttached && TaskbarInterop.IsCursorInsideWindow(_hwnd);
 
     /// <inheritdoc />
-    public void Dispose()
-    {
-        if (_disposed)
-        {
-            return;
-        }
+    public void Dispose() => _cleanup.Dispose();
 
+    private void DisposeCore()
+    {
         _disposed = true;
         DestroyChildWindowOnly();
 
         if (_classRegistered)
         {
-            _ = UnregisterClass(_className, _hInstance);
-            _classRegistered = false;
+            _classRegistered = !UnregisterClass(_className, _hInstance);
+            if (_classRegistered)
+            {
+                System.Diagnostics.Trace.TraceWarning("Failed to unregister widget class: {0}", Marshal.GetLastWin32Error());
+            }
         }
     }
 
@@ -381,6 +382,10 @@ internal sealed class NativeTaskbarWidgetWindow : IDisposable
             }
 
             oldBitmap = SelectObject(memDc, hBitmap);
+            if (oldBitmap == IntPtr.Zero)
+            {
+                return false;
+            }
 
             var dstPoint = new NativePoint { X = clientBounds.Left, Y = clientBounds.Top };
             var size = new NativeSize { Cx = bitmap.Width, Cy = bitmap.Height };
@@ -406,19 +411,20 @@ internal sealed class NativeTaskbarWidgetWindow : IDisposable
         }
         finally
         {
-            if (oldBitmap != IntPtr.Zero && memDc != IntPtr.Zero)
+            if (oldBitmap != IntPtr.Zero && SelectObject(memDc, oldBitmap) == IntPtr.Zero)
             {
-                _ = SelectObject(memDc, oldBitmap);
+                System.Diagnostics.Trace.TraceWarning("Failed to restore the original DC bitmap.");
             }
 
-            if (hBitmap != IntPtr.Zero)
+            // Deleting the memory DC first also releases its selection on restoration failure.
+            if (memDc != IntPtr.Zero && !DeleteDC(memDc))
             {
-                _ = DeleteObject(hBitmap);
+                System.Diagnostics.Trace.TraceWarning("DeleteDC failed.");
             }
 
-            if (memDc != IntPtr.Zero)
+            if (hBitmap != IntPtr.Zero && !DeleteObject(hBitmap))
             {
-                _ = DeleteDC(memDc);
+                System.Diagnostics.Trace.TraceWarning("DeleteObject failed for the widget bitmap.");
             }
 
             if (screenDc != IntPtr.Zero)
@@ -474,7 +480,10 @@ internal sealed class NativeTaskbarWidgetWindow : IDisposable
         if (hwnd != IntPtr.Zero && TaskbarInterop.IsWindowHandleValid(hwnd))
         {
             _ = SetParent(hwnd, IntPtr.Zero);
-            _ = DestroyWindow(hwnd);
+            if (!DestroyWindow(hwnd))
+            {
+                System.Diagnostics.Trace.TraceWarning("Failed to destroy widget: {0}", Marshal.GetLastWin32Error());
+            }
         }
     }
 

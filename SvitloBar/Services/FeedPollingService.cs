@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.IO;
 using SvitloBar.Core.Diff;
 using SvitloBar.Core.Models;
 using SvitloBar.Core.Scheduling;
@@ -27,7 +29,16 @@ public sealed class FeedPollingService : IAsyncDisposable, IDisposable
     private readonly CancellationTokenSource _shutdownCts = new();
     private Task? _pollingLoopTask;
     private Task<FeedRefreshOutcome>? _inFlightRefresh;
-    private bool _disposed;
+    private Task? _shutdownTask;
+    private string? _contentHash;
+
+    internal (ScheduleFeed? Feed, bool Offline, DateTimeOffset? Checked) ReadState()
+    {
+        lock (_syncRoot)
+        {
+            return (CurrentFeed, IsOffline, LastCheckedUtc);
+        }
+    }
 
     /// <summary>
     /// Raised after every completed refresh attempt (updated, not modified, or offline failure).
@@ -105,6 +116,7 @@ public sealed class FeedPollingService : IAsyncDisposable, IDisposable
         {
             CurrentFeed = cached.Feed;
             CurrentETag = cached.Metadata.ETag;
+            _contentHash = cached.Metadata.ContentHash;
             LastCheckedUtc = cached.Metadata.FetchedAtUtc;
         }
 
@@ -117,16 +129,16 @@ public sealed class FeedPollingService : IAsyncDisposable, IDisposable
     /// <param name="runImmediateRefresh">Whether to issue a refresh immediately upon starting.</param>
     public void Start(bool runImmediateRefresh = true)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
         lock (_syncRoot)
         {
+            ObjectDisposedException.ThrowIf(_shutdownTask is not null, this);
             if (_pollingLoopTask is not null)
             {
                 return;
             }
 
-            _pollingLoopTask = Task.Run(() => RunPollingLoopAsync(runImmediateRefresh, _shutdownCts.Token));
+            var token = _shutdownCts.Token;
+            _pollingLoopTask = Task.Run(() => RunPollingLoopAsync(runImmediateRefresh, token));
         }
     }
 
@@ -137,65 +149,22 @@ public sealed class FeedPollingService : IAsyncDisposable, IDisposable
     /// <returns>The <see cref="FeedRefreshOutcome"/> of the completed refresh.</returns>
     public Task<FeedRefreshOutcome> RefreshNowAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
-
-        TaskCompletionSource<FeedRefreshOutcome>? ownedTcs = null;
-        Task<FeedRefreshOutcome> sharedTask;
-
+        Task<FeedRefreshOutcome> shared;
         lock (_syncRoot)
         {
-            if (_inFlightRefresh is null)
+            ObjectDisposedException.ThrowIf(_shutdownTask is not null, this);
+            if (_inFlightRefresh is null || _inFlightRefresh.IsCompleted)
             {
-                ownedTcs = new TaskCompletionSource<FeedRefreshOutcome>(
-                    TaskCreationOptions.RunContinuationsAsynchronously);
-                _inFlightRefresh = ownedTcs.Task;
+                var token = _shutdownCts.Token;
+                _inFlightRefresh = Task.Run(() => ExecuteRefreshCoreAsync(token), token);
             }
 
-            sharedTask = _inFlightRefresh;
+            shared = _inFlightRefresh;
         }
 
-        if (ownedTcs is not null)
-        {
-            _ = RunOwnedRefreshAsync(ownedTcs, _shutdownCts.Token);
-        }
-
-        return cancellationToken.CanBeCanceled
-            ? sharedTask.WaitAsync(cancellationToken)
-            : sharedTask;
-    }
-
-    private async Task RunOwnedRefreshAsync(
-        TaskCompletionSource<FeedRefreshOutcome> tcs,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            var outcome = await ExecuteRefreshCoreAsync(cancellationToken).ConfigureAwait(false);
-            ClearInFlightRefresh(tcs.Task);
-            tcs.TrySetResult(outcome);
-        }
-        catch (OperationCanceledException ex)
-        {
-            ClearInFlightRefresh(tcs.Task);
-            tcs.TrySetCanceled(ex.CancellationToken);
-        }
-        catch (Exception ex)
-        {
-            ClearInFlightRefresh(tcs.Task);
-            tcs.TrySetException(ex);
-        }
-    }
-
-    private void ClearInFlightRefresh(Task<FeedRefreshOutcome> completedTask)
-    {
-        lock (_syncRoot)
-        {
-            if (ReferenceEquals(_inFlightRefresh, completedTask))
-            {
-                _inFlightRefresh = null;
-            }
-        }
+        // A single caller may stop waiting without cancelling other callers' refresh.
+        return cancellationToken.CanBeCanceled ? shared.WaitAsync(cancellationToken) : shared;
     }
 
     private async Task RunPollingLoopAsync(bool runImmediateRefresh, CancellationToken cancellationToken)
@@ -212,6 +181,10 @@ public sealed class FeedPollingService : IAsyncDisposable, IDisposable
             {
                 await RefreshNowAsync(cancellationToken).ConfigureAwait(false);
             }
+        }
+        catch (ObjectDisposedException) when (_shutdownTask is not null)
+        {
+            // Shutdown won the race with a scheduled refresh.
         }
         catch (OperationCanceledException)
         {
@@ -242,6 +215,7 @@ public sealed class FeedPollingService : IAsyncDisposable, IDisposable
             fetchResult = FeedFetchResult.Failed(_clock.UtcNow, ex.Message);
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         FeedRefreshOutcome outcome;
 
         switch (fetchResult.Status)
@@ -251,7 +225,7 @@ public sealed class FeedPollingService : IAsyncDisposable, IDisposable
                     .ConfigureAwait(false);
                 break;
 
-            case FeedFetchStatus.NotModified:
+            case FeedFetchStatus.NotModified when previousFeed is not null && currentETag is not null:
                 outcome = HandleNotModified(previousFeed, fetchResult);
                 break;
 
@@ -263,13 +237,14 @@ public sealed class FeedPollingService : IAsyncDisposable, IDisposable
                 break;
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         try
         {
             FeedUpdated?.Invoke(this, outcome);
         }
-        catch
+        catch (Exception ex)
         {
-            // Prevent subscriber failures from faulting the refresh task or halting the polling loop.
+            Trace.TraceError("Feed subscriber failed: {0}", ex);
         }
 
         return outcome;
@@ -282,10 +257,22 @@ public sealed class FeedPollingService : IAsyncDisposable, IDisposable
     {
         try
         {
-            ScheduleFeed parsedFeed = await _cacheStore
-                .SaveAsync(fetchResult.RawJson!, fetchResult.CheckedAtUtc, fetchResult.ETag, cancellationToken)
-                .ConfigureAwait(false);
+            string json = fetchResult.RawJson!;
+            var parsedFeed = _cacheStore.Validate(json, fetchResult.CheckedAtUtc);
+            var metadata = new FeedCacheMetadata(fetchResult.CheckedAtUtc, fetchResult.ETag, FeedCacheStore.ComputeHash(json));
+            bool persisted = false;
+            try
+            {
+                await _cacheStore.PersistValidatedAsync(json, metadata, cancellationToken).ConfigureAwait(false);
+                persisted = true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                // Keep the network data live. Retry a full download on the next poll.
+                Trace.TraceWarning("Feed cache write failed: {0}", ex.Message);
+            }
 
+            cancellationToken.ThrowIfCancellationRequested();
             IReadOnlyList<ScheduleChangeEvent> changes = previousFeed is not null
                 ? _diffDetector.DetectChanges(previousFeed, parsedFeed, _watchedProfilesProvider())
                 : Array.Empty<ScheduleChangeEvent>();
@@ -293,7 +280,8 @@ public sealed class FeedPollingService : IAsyncDisposable, IDisposable
             lock (_syncRoot)
             {
                 CurrentFeed = parsedFeed;
-                CurrentETag = fetchResult.ETag;
+                CurrentETag = persisted ? fetchResult.ETag : null;
+                _contentHash = metadata.ContentHash;
                 IsOffline = false;
                 LastCheckedUtc = fetchResult.CheckedAtUtc;
                 LastError = null;
@@ -317,32 +305,23 @@ public sealed class FeedPollingService : IAsyncDisposable, IDisposable
         }
     }
 
-    private FeedRefreshOutcome HandleNotModified(ScheduleFeed? previousFeed, FeedFetchResult fetchResult)
+    private FeedRefreshOutcome HandleNotModified(ScheduleFeed previousFeed, FeedFetchResult fetchResult)
     {
-        ScheduleFeed? updatedFeed = previousFeed is not null
-            ? previousFeed with { FetchedAtUtc = fetchResult.CheckedAtUtc }
-            : null;
-
-        if (updatedFeed is not null)
+        var updatedFeed = previousFeed with { FetchedAtUtc = fetchResult.CheckedAtUtc };
+        var etag = fetchResult.ETag ?? CurrentETag;
+        try
         {
-            try
-            {
-                _cacheStore.SaveMetadata(new FeedCacheMetadata(fetchResult.CheckedAtUtc, fetchResult.ETag));
-            }
-            catch
-            {
-                // Non-fatal metadata write issue; keep in-memory state consistent.
-            }
+            _cacheStore.SaveMetadata(new FeedCacheMetadata(fetchResult.CheckedAtUtc, etag, _contentHash));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            Trace.TraceWarning("Feed metadata write failed: {0}", ex.Message);
         }
 
         lock (_syncRoot)
         {
-            if (updatedFeed is not null)
-            {
-                CurrentFeed = updatedFeed;
-            }
-
-            CurrentETag = fetchResult.ETag ?? CurrentETag;
+            CurrentFeed = updatedFeed;
+            CurrentETag = etag;
             IsOffline = false;
             LastCheckedUtc = fetchResult.CheckedAtUtc;
             LastError = null;
@@ -381,46 +360,34 @@ public sealed class FeedPollingService : IAsyncDisposable, IDisposable
     }
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (_disposed)
-        {
-            return;
-        }
-
-        _disposed = true;
-        _shutdownCts.Cancel();
-
-        Task? loopTask;
         lock (_syncRoot)
         {
-            loopTask = _pollingLoopTask;
+            // Close admission before cancelling. Drain the actual worker, including a
+            // manual refresh that can outlive a cancelled WaitAsync in the loop.
+            _shutdownTask ??= Task.Run(DrainAsync);
+            return new ValueTask(_shutdownTask);
         }
+    }
 
-        if (loopTask is not null)
+    private async Task DrainAsync()
+    {
+        try
         {
-            try
-            {
-                await loopTask.ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-            }
+            await Task.WhenAll(_shutdownCts.CancelAsync(), _pollingLoopTask ?? Task.CompletedTask,
+                _inFlightRefresh ?? Task.CompletedTask).ConfigureAwait(false);
         }
-
-        _shutdownCts.Dispose();
+        catch (OperationCanceledException) when (_shutdownCts.IsCancellationRequested)
+        {
+            // Expected on shutdown.
+        }
+        finally
+        {
+            _shutdownCts.Dispose();
+        }
     }
 
     /// <inheritdoc />
-    public void Dispose()
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
-        _disposed = true;
-        _shutdownCts.Cancel();
-        _shutdownCts.Dispose();
-    }
+    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
 }

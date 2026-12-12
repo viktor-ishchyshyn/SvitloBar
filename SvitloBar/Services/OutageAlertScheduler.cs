@@ -16,7 +16,9 @@ public sealed class OutageAlertScheduler
     private readonly INotificationService _notificationService;
     private readonly ISoundService _soundService;
     private readonly object _syncRoot = new();
-    private readonly HashSet<(Guid ProfileId, DateTime OutageStartKyiv)> _notifiedOutages = [];
+    private readonly record struct WarningKey(Guid ProfileId, string Region, string Group, DateTime OutageStartKyiv);
+    private readonly HashSet<WarningKey> _notifiedOutages = [];
+    private readonly HashSet<WarningKey> _pendingOutages = [];
 
     /// <summary>
     /// Initializes a new <see cref="OutageAlertScheduler"/>.
@@ -57,7 +59,7 @@ public sealed class OutageAlertScheduler
             : AppSettings.DefaultOutageWarningMinutes;
         TimeSpan leadThreshold = TimeSpan.FromMinutes(warningMinutes);
 
-        var notificationsToSend = new List<(string Title, string Body)>();
+        var notificationsToSend = new List<(WarningKey Key, string Title, string Body)>();
 
         lock (_syncRoot)
         {
@@ -88,8 +90,9 @@ public sealed class OutageAlertScheduler
                     continue;
                 }
 
-                var dedupKey = (snapshot.Profile.Id, nextOutage.StartKyiv);
-                if (!_notifiedOutages.Add(dedupKey))
+                var profile = snapshot.Profile;
+                var dedupKey = new WarningKey(profile.Id, profile.RegionId, profile.GroupId, nextOutage.StartKyiv);
+                if (_notifiedOutages.Contains(dedupKey) || _pendingOutages.Contains(dedupKey))
                 {
                     continue;
                 }
@@ -101,26 +104,45 @@ public sealed class OutageAlertScheduler
                     nextOutage.FormatTimeRange(),
                     StatusPresentationBuilder.FormatDuration(timeUntil));
 
-                notificationsToSend.Add((title, body));
+                _pendingOutages.Add(dedupKey);
+                notificationsToSend.Add((dedupKey, title, body));
             }
         }
 
-        if (notificationsToSend.Count == 0)
+        int delivered = 0;
+        foreach (var (key, title, body) in notificationsToSend)
         {
-            return 0;
+            bool accepted = TrySend(title, body);
+            lock (_syncRoot)
+            {
+                _pendingOutages.Remove(key);
+                if (accepted)
+                {
+                    _notifiedOutages.Add(key);
+                    delivered++;
+                }
+            }
         }
 
-        foreach (var (title, body) in notificationsToSend)
-        {
-            _notificationService.ShowNotification(title, body, silent: true);
-        }
-
-        if (settings.SoundAlertsEnabled)
+        if (delivered > 0 && settings.SoundAlertsEnabled)
         {
             _soundService.PlayAlert(settings.CustomSoundPath);
         }
 
-        return notificationsToSend.Count;
+        return delivered;
+    }
+
+    private bool TrySend(string title, string body)
+    {
+        try
+        {
+            return _notificationService.ShowNotification(title, body, silent: true);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning("Toast submission failed: {0}", ex);
+            return false;
+        }
     }
 
     /// <summary>
@@ -148,7 +170,6 @@ public sealed class OutageAlertScheduler
             scopedProfiles = [settings.Profiles[0]];
         }
 
-        var watchedIds = new HashSet<Guid>(scopedProfiles.Select(p => p.Id));
         var watchedRegionGroups = new HashSet<(string RegionId, string GroupId)>(
             scopedProfiles.Select(p => (p.RegionId.Trim(), p.GroupId.Trim())),
             RegionGroupKeyComparer.Instance);
@@ -163,7 +184,6 @@ public sealed class OutageAlertScheduler
             }
 
             bool isWatchedProfile =
-                watchedIds.Contains(change.Profile.Id) ||
                 watchedRegionGroups.Contains((change.Profile.RegionId.Trim(), change.Profile.GroupId.Trim()));
 
             if (!isWatchedProfile)
@@ -178,22 +198,13 @@ public sealed class OutageAlertScheduler
             notificationsToSend.Add((title, body));
         }
 
-        if (notificationsToSend.Count == 0)
-        {
-            return 0;
-        }
-
-        foreach (var (title, body) in notificationsToSend)
-        {
-            _notificationService.ShowNotification(title, body, silent: true);
-        }
-
-        if (settings.SoundAlertsEnabled)
+        int delivered = notificationsToSend.Count(item => TrySend(item.Title, item.Body));
+        if (delivered > 0 && settings.SoundAlertsEnabled)
         {
             _soundService.PlayAlert(settings.CustomSoundPath);
         }
 
-        return notificationsToSend.Count;
+        return delivered;
     }
 
     /// <summary>
@@ -243,7 +254,9 @@ public sealed class OutageAlertScheduler
             }
             else
             {
-                parts.Add(UiStrings.NotificationTomorrowNoOutages);
+                parts.Add(change.TomorrowHasUnknownSlots
+                    ? UiStrings.NotificationScheduleTomorrowChanged
+                    : UiStrings.NotificationTomorrowNoOutages);
             }
         }
         else if (change.ChangeKind.HasFlag(ScheduleChangeKind.TomorrowScheduleChanged))

@@ -8,8 +8,6 @@ using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using SvitloBar.Hosts.Win32;
 using SvitloBar.Resources;
-using Drawing = System.Drawing;
-using Forms = System.Windows.Forms;
 
 namespace SvitloBar.Hosts;
 
@@ -74,7 +72,7 @@ internal sealed class TrayMenuWindow : Window
         PreviewKeyDown += OnMenuPreviewKeyDown;
     }
 
-    public void ShowAtCursor()
+    public void ShowAtCursor(Rect anchor)
     {
         _openedUtc = DateTime.UtcNow;
         _reassertedForeground = false;
@@ -83,7 +81,7 @@ internal sealed class TrayMenuWindow : Window
         Top = -20000;
         Show();
         UpdateLayout();
-        PositionNearCursor();
+        PositionNearCursor(anchor);
 
         Activate();
         if (_hwnd != IntPtr.Zero)
@@ -335,7 +333,7 @@ internal sealed class TrayMenuWindow : Window
         return style;
     }
 
-    private void PositionNearCursor()
+    private void PositionNearCursor(Rect anchor)
     {
         if (!TaskbarInterop.TryGetCursorPos(out int cursorPxX, out int cursorPxY))
         {
@@ -348,7 +346,7 @@ internal sealed class TrayMenuWindow : Window
         Point cursorDips;
         Rect screenBoundsDips;
 
-        var screen = Forms.Screen.FromPoint(new Drawing.Point(cursorPxX, cursorPxY));
+        var screen = TaskbarInterop.ScreenFromAnchor(anchor);
         var source = PresentationSource.FromVisual(this);
         if (source?.CompositionTarget is not null)
         {

@@ -35,36 +35,51 @@ public sealed class SettingsStore
     /// Loads settings from disk, falling back cleanly to normalized defaults if the file is missing or corrupted.
     /// </summary>
     /// <returns>Normalized <see cref="AppSettings"/> instance.</returns>
-    public AppSettings Load()
-    {
-        if (!File.Exists(_paths.SettingsFilePath))
-        {
-            return AppSettings.CreateDefault();
-        }
+    public AppSettings Load() => Load(out _);
 
+    internal AppSettings Load(out bool recovered)
+    {
+        recovered = false;
         try
         {
             string json = File.ReadAllText(_paths.SettingsFilePath, Encoding.UTF8);
             var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
-            if (settings is null)
+            if (settings?.Profiles is null ||
+                !settings.Profiles.Any(p => p is not null &&
+                    !string.IsNullOrWhiteSpace(p.RegionId) &&
+                    !string.IsNullOrWhiteSpace(p.GroupId)))
             {
-                return AppSettings.CreateDefault();
+                throw new JsonException("Missing settings or valid profiles.");
             }
 
             settings.Normalize();
             return settings;
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
             return AppSettings.CreateDefault();
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            return AppSettings.CreateDefault();
+            System.Diagnostics.Trace.TraceWarning("Settings recovery: {0}", ex.Message);
+            recovered = true;
+            var defaults = AppSettings.CreateDefault();
+            defaults.FirstRunCompleted = true;
+            return defaults;
         }
-        catch (UnauthorizedAccessException)
+    }
+
+    public bool TrySave(AppSettings settings)
+    {
+        try
         {
-            return AppSettings.CreateDefault();
+            Save(settings);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            System.Diagnostics.Trace.TraceWarning("Settings write failed: {0}", ex.Message);
+            return false;
         }
     }
 
@@ -75,9 +90,7 @@ public sealed class SettingsStore
     public void Save(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        settings.Normalize();
-
-        string json = JsonSerializer.Serialize(settings, JsonOptions);
+        string json = JsonSerializer.Serialize(settings.NormalizedCopy(), JsonOptions);
         AtomicFileWriter.WriteText(_paths.SettingsFilePath, json);
     }
 
@@ -89,9 +102,7 @@ public sealed class SettingsStore
     public async Task SaveAsync(AppSettings settings, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        settings.Normalize();
-
-        string json = JsonSerializer.Serialize(settings, JsonOptions);
+        string json = JsonSerializer.Serialize(settings.NormalizedCopy(), JsonOptions);
         await AtomicFileWriter.WriteTextAsync(_paths.SettingsFilePath, json, cancellationToken)
             .ConfigureAwait(false);
     }

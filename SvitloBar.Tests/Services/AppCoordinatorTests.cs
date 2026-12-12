@@ -6,6 +6,7 @@ using SvitloBar.Core.Scheduling;
 using SvitloBar.Core.Storage;
 using SvitloBar.Hosts;
 using SvitloBar.Services;
+using SvitloBar.Resources;
 using SvitloBar.Tests.TestHelpers;
 
 namespace SvitloBar.Tests.Services;
@@ -158,6 +159,255 @@ public sealed class AppCoordinatorTests : IDisposable
         Assert.Equal(30, settingsStore.Load().OutageWarningMinutes);
     }
 
+    private AppCoordinator CreateCoordinator(FakeStatusHost host, FakeAutostartService autostart,
+        Action<Action>? dispatch = null)
+    {
+        var client = new FakeFeedClient((_, _) =>
+            Task.FromResult(FeedFetchResult.Failed(DateTimeOffset.UtcNow, "offline")));
+        var polling = new FeedPollingService(client, new FeedCacheStore(_paths), new ScheduleDiffDetector(), () => []);
+        return new AppCoordinator(new SettingsStore(_paths), polling, new ScheduleCalculator(), autostart, host, dispatch);
+    }
+
+    [Fact]
+    public async Task QueuedTickAndFeedRefresh_CannotOverwriteMoreRecentSettings()
+    {
+        var queue = new System.Collections.Concurrent.ConcurrentQueue<Action>();
+        var host = new FakeStatusHost();
+        using var coordinator = CreateCoordinator(host, new FakeAutostartService(), queue.Enqueue);
+        int publications = 0;
+        coordinator.StateChanged += (_, _) => publications++;
+        coordinator.Start(startBackgroundLoops: false);
+        await Task.WhenAll(Task.Run(coordinator.RefreshEvaluationAndHost), coordinator.RefreshNowAsync());
+
+        var updated = AppSettings.CreateDefault();
+        updated.Profiles[0] = updated.Profiles[0] with { RegionId = "kyiv", Label = "New primary" };
+        coordinator.ApplySettings(updated);
+        Assert.True(queue.Count >= 4);
+        // Deliver the newest render first to force a stale dispatcher callback.
+        foreach (var action in queue.Reverse())
+        {
+            action();
+        }
+
+        Assert.Equal(1, publications);
+        Assert.Equal("kyiv", Assert.Single(coordinator.CurrentSnapshots).Profile.RegionId);
+        Assert.Equal("kyiv", coordinator.PrimarySnapshot!.Profile.RegionId);
+        Assert.Contains("New primary", host.LastPresentation!.LocationTitle);
+        Assert.True(host.LastPresentation.IsOffline);
+    }
+
+    [Fact]
+    public async Task ClockChange_ReevaluatesImmediatelyAndRefreshesFeed()
+    {
+        using var coordinator = CreateCoordinator(new FakeStatusHost(), new FakeAutostartService());
+        coordinator.Start(startBackgroundLoops: false);
+        var offline = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int changes = 0;
+        coordinator.StateChanged += (_, _) =>
+        {
+            Interlocked.Increment(ref changes);
+            if (coordinator.IsOffline)
+            {
+                offline.TrySetResult();
+            }
+        };
+
+        coordinator.OnClockOrPowerChanged();
+        await offline.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(2, changes);
+    }
+
+    [Fact]
+    public void ReadingPrimaryAndSavingSettings_DoNotReplacePublishedProfiles()
+    {
+        var settings = AppSettings.CreateDefault();
+        var profiles = settings.Profiles;
+        Assert.Same(profiles[0], settings.GetPrimaryProfile());
+        Assert.True(new SettingsStore(_paths).TrySave(settings));
+        Assert.Same(profiles, settings.Profiles);
+    }
+
+    [Fact]
+    public void FailedRender_IsRetriedWithoutChangingPresentation()
+    {
+        var host = new FakeStatusHost { FailNext = true };
+        using var coordinator = CreateCoordinator(host, new FakeAutostartService());
+        coordinator.Start(startBackgroundLoops: false);
+        Assert.Null(host.LastPresentation);
+        coordinator.RefreshEvaluationAndHost();
+        Assert.NotNull(host.LastPresentation);
+    }
+
+    [Fact]
+    public void DeferredPresentation_IsRetriedUntilItActuallyRenders()
+    {
+        var host = new FakeStatusHost { DeferRender = true };
+        using var coordinator = CreateCoordinator(host, new FakeAutostartService());
+        coordinator.Start(startBackgroundLoops: false);
+        coordinator.RefreshEvaluationAndHost();
+        Assert.Null(host.LastPresentation);
+        Assert.Equal(2, host.Attempts);
+
+        host.DeferRender = false;
+        coordinator.RefreshEvaluationAndHost();
+        coordinator.RefreshEvaluationAndHost();
+        Assert.NotNull(host.LastPresentation);
+        Assert.Equal(3, host.Attempts);
+    }
+
+    [Fact]
+    public void SettingsAndStateCallbacks_RunOutsideEvaluationLock()
+    {
+        Directory.CreateDirectory(_paths.SettingsFilePath);
+        using var coordinator = CreateCoordinator(new FakeStatusHost(), new FakeAutostartService());
+        coordinator.Start(startBackgroundLoops: false);
+        var gate = typeof(AppCoordinator).GetField("_evaluationGate",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(coordinator)!;
+        var callbacks = new List<(string Name, bool Locked)>();
+        void Record(string name) => callbacks.Add((name, Monitor.IsEntered(gate)));
+        void OnLanguageChanged(object? sender, EventArgs e) => Record("language");
+        coordinator.SettingsWriteFailed += (_, _) => Record("write");
+        coordinator.StateChanged += (_, _) => Record("state");
+        UiStrings.LanguageChanged += OnLanguageChanged;
+        try
+        {
+            var settings = AppSettings.CreateDefault();
+            settings.Language = AppLanguage.English;
+            coordinator.ApplySettings(settings);
+            coordinator.UpdateUiPreferences(!settings.FlyoutPinned, false);
+
+            Assert.Contains(("language", false), callbacks);
+            Assert.Contains(("state", false), callbacks);
+            Assert.Equal(2, callbacks.Count(c => c.Name == "write"));
+            Assert.All(callbacks, callback => Assert.False(callback.Locked, callback.Name));
+        }
+        finally
+        {
+            UiStrings.LanguageChanged -= OnLanguageChanged;
+            UiStrings.ApplyLanguage(AppLanguage.Ukrainian);
+        }
+    }
+
+    [Fact]
+    public async Task DispatcherShutdown_CleansUpBeforeLateWorkerDisposalAndDrainsRefresh()
+    {
+        var host = new FakeStatusHost();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new FakeFeedClient(async (_, token) =>
+        {
+            started.TrySetResult();
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                throw new InvalidOperationException("Expected cancellation.");
+            }
+            finally
+            {
+                stopped.TrySetResult();
+            }
+        });
+        var polling = new FeedPollingService(client, new FeedCacheStore(_paths), new ScheduleDiffDetector(), () => []);
+        var coordinator = new AppCoordinator(new SettingsStore(_paths), polling, new ScheduleCalculator(),
+            new FakeAutostartService(), host);
+        var shutdown = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+                coordinator.Start();
+                _ = started.Task.ContinueWith(_ => dispatcher.BeginInvokeShutdown(
+                    System.Windows.Threading.DispatcherPriority.Normal), TaskScheduler.Default);
+                System.Windows.Threading.Dispatcher.Run();
+                shutdown.TrySetResult(Environment.CurrentManagedThreadId);
+            }
+            catch (Exception ex)
+            {
+                shutdown.TrySetException(ex);
+            }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        int owner = await shutdown.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(owner, host.DisposedOn);
+        await coordinator.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        coordinator.Dispose();
+        Assert.True(stopped.Task.IsCompletedSuccessfully);
+        Assert.Equal(1, host.DisposeCount);
+    }
+
+    [Fact]
+    public void CorruptSettings_DoNotReenableAutostartOrReplaceOriginalFile()
+    {
+        _paths.EnsureDirectoryExists();
+        File.WriteAllText(_paths.SettingsFilePath, "{broken");
+        var autostart = new FakeAutostartService();
+        using var coordinator = CreateCoordinator(new FakeStatusHost(), autostart);
+        coordinator.Start(startBackgroundLoops: false);
+        Assert.Equal(0, autostart.SetCalls);
+        Assert.False(coordinator.CurrentSettings.AutostartEnabled);
+        Assert.Equal("{broken", File.ReadAllText(_paths.SettingsFilePath));
+    }
+
+    [Fact]
+    public void SettingsWriteFailure_KeepsTrayAndSessionPreferencesUsable()
+    {
+        Directory.CreateDirectory(_paths.SettingsFilePath);
+        var host = new FakeStatusHost();
+        using var coordinator = CreateCoordinator(host, new FakeAutostartService());
+        int failures = 0;
+        coordinator.SettingsWriteFailed += (_, _) => failures++;
+        coordinator.Start(startBackgroundLoops: false);
+        coordinator.ApplySettings(AppSettings.CreateDefault());
+        coordinator.UpdateUiPreferences(true, false);
+        Assert.NotNull(host.LastPresentation);
+        Assert.True(coordinator.CurrentSettings.FlyoutPinned);
+        Assert.True(failures >= 2);
+    }
+
+    [Fact]
+    public async Task AsyncShutdown_FromWorker_DisposesHostOnOwningDispatcher()
+    {
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            try
+            {
+                var host = new FakeStatusHost();
+                var coordinator = CreateCoordinator(host, new FakeAutostartService());
+                coordinator.Start();
+                int owner = Environment.CurrentManagedThreadId;
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await coordinator.DisposeAsync();
+                        Assert.Equal(owner, host.DisposedOn);
+                        finished.TrySetResult();
+                    }
+                    catch (Exception ex)
+                    {
+                        finished.TrySetException(ex);
+                    }
+                    finally
+                    {
+                        dispatcher.BeginInvokeShutdown(System.Windows.Threading.DispatcherPriority.Normal);
+                    }
+                });
+                System.Windows.Threading.Dispatcher.Run();
+            }
+            catch (Exception ex)
+            {
+                finished.TrySetException(ex);
+            }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
     private sealed class FakeAutostartService : IAutostartService
     {
         public bool Enabled { get; set; }
@@ -184,7 +434,33 @@ public sealed class AppCoordinatorTests : IDisposable
 
         public void Initialize() => Initialized = true;
 
-        public void UpdateStatus(HostStatusPresentation presentation) => LastPresentation = presentation;
+        public int DisposedOn { get; private set; }
+        public bool FailNext { get; set; }
+        public bool DeferRender { get; set; }
+        public int Attempts { get; private set; }
+
+        public bool TryUpdateStatus(HostStatusPresentation presentation)
+        {
+            Attempts++;
+            if (DeferRender)
+            {
+                return false;
+            }
+
+            UpdateStatus(presentation);
+            return true;
+        }
+
+        public void UpdateStatus(HostStatusPresentation presentation)
+        {
+            if (FailNext)
+            {
+                FailNext = false;
+                throw new InvalidOperationException("Simulated host failure.");
+            }
+
+            LastPresentation = presentation;
+        }
 
         public Rect GetAnchorBounds() => new(0, 0, 32, 32);
 
@@ -193,8 +469,11 @@ public sealed class AppCoordinatorTests : IDisposable
         public void RaiseSettings() => SettingsRequested?.Invoke(this, EventArgs.Empty);
         public void RaiseExit() => ExitRequested?.Invoke(this, EventArgs.Empty);
 
+        public int DisposeCount { get; private set; }
         public void Dispose()
         {
+            DisposeCount++;
+            DisposedOn = Environment.CurrentManagedThreadId;
         }
     }
 

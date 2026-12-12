@@ -5,13 +5,15 @@ using System.Windows.Threading;
 namespace SvitloBar.Services;
 
 /// <summary>
-/// Performs one-shot idle memory compaction and working-set trimming after all WPF UI windows
+/// Performs one-shot idle memory collection and working-set trimming after all WPF UI windows
 /// are closed or hidden, reducing steady-state background RAM without periodic GC pauses.
 /// </summary>
 public sealed class MemoryTrimmer : IDisposable
 {
     private static readonly TimeSpan DefaultIdleDelay = TimeSpan.FromSeconds(2);
 
+    private static readonly object TrimGate = new();
+    private static long? _lastTrim;
     private readonly Dispatcher _dispatcher;
     private readonly Func<bool> _canTrimNow;
     private DispatcherTimer? _trimTimer;
@@ -32,7 +34,7 @@ public sealed class MemoryTrimmer : IDisposable
     }
 
     /// <summary>
-    /// Schedules a single delayed memory compaction + working-set trim, replacing any previous pending schedule.
+    /// Schedules a single delayed memory collection + working-set trim, replacing any previous pending schedule.
     /// </summary>
     /// <param name="delay">Optional delay before trimming (defaults to 2 seconds).</param>
     public void ScheduleIdleTrim(TimeSpan? delay = null)
@@ -85,15 +87,23 @@ public sealed class MemoryTrimmer : IDisposable
     }
 
     /// <summary>
-    /// Executes an immediate managed GC compaction and Win32 working-set trim on the current process.
+    /// Executes an immediate managed GC collection and Win32 working-set trim on the current process.
     /// </summary>
     public static void TrimNow()
     {
+        lock (TrimGate)
+        {
+            if (_lastTrim is long previous && Stopwatch.GetElapsedTime(previous) < TimeSpan.FromSeconds(60))
+            {
+                return;
+            }
+
+            _lastTrim = Stopwatch.GetTimestamp();
+        }
+
         try
         {
-            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-            GC.WaitForPendingFinalizers();
-            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, blocking: false, compacting: false);
 
             using Process currentProcess = Process.GetCurrentProcess();
             IntPtr handle = currentProcess.Handle;
@@ -135,7 +145,7 @@ public sealed class MemoryTrimmer : IDisposable
             return;
         }
 
-        // Run compaction on a background thread pool worker so UI input stays responsive.
+        // Run collection on a background thread pool worker so UI input stays responsive.
         _ = Task.Run(TrimNow);
     }
 

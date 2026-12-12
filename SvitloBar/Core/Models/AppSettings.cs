@@ -230,13 +230,20 @@ public sealed class AppSettings
         Profiles = cleaned;
     }
 
+    internal AppSettings NormalizedCopy()
+    {
+        var copy = (AppSettings)MemberwiseClone();
+        // Normalize builds a new list of immutable profiles.
+        copy.Normalize();
+        return copy;
+    }
+
     /// <summary>
-    /// Returns the primary location profile after ensuring settings are normalized.
+    /// Reads the primary location without modifying the profile list.
     /// </summary>
     /// <returns>The active primary <see cref="LocationProfile"/>.</returns>
     public LocationProfile GetPrimaryProfile()
     {
-        Normalize();
-        return Profiles.First(p => p.IsPrimary);
+        return Profiles.FirstOrDefault(p => p.IsPrimary) ?? Profiles.FirstOrDefault() ?? CreateDefault().Profiles[0];
     }
 }

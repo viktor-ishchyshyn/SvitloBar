@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
@@ -73,6 +75,9 @@ public sealed class TrayIconAndPresentationTests
         Assert.Equal(255, offlineBitmap.GetPixel(26, 26).A);
     }
 
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint GetGuiResources(IntPtr process, uint flags);
+
     [Fact]
     public void TrayIconRenderer_RepeatedCreationAndDisposal_DoesNotThrowOrLeakHandles()
     {
@@ -85,11 +90,22 @@ public sealed class TrayIconAndPresentationTests
             PowerStatus.Unknown
         ];
 
-        for (int i = 0; i < 50; i++)
+        using var process = Process.GetCurrentProcess();
+        // Keep one live icon so both counters are nonzero even in a headless test host.
+        using var warmup = TrayIconRenderer.CreateIcon(PowerStatus.Unknown, isOffline: true);
+        uint gdi = GetGuiResources(process.Handle, 0);
+        uint user = GetGuiResources(process.Handle, 1);
+        Assert.True(gdi > 0 && user > 0);
+
+        for (int i = 0; i < 300; i++)
         {
             using var icon = TrayIconRenderer.CreateIcon(states[i % states.Length], isOffline: (i % 2) == 0);
             Assert.NotEqual(IntPtr.Zero, icon.Handle);
         }
+
+        // Allow a small fixed margin for process-wide framework initialization.
+        Assert.InRange(GetGuiResources(process.Handle, 0), 1u, gdi + 5);
+        Assert.InRange(GetGuiResources(process.Handle, 1), 1u, user + 5);
     }
 
     [Fact]

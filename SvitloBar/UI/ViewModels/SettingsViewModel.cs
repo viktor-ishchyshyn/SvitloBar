@@ -190,6 +190,7 @@ public sealed class SettingsViewModel : ObservableObject
     private bool _soundAlertsEnabled;
     private string? _customSoundPath;
     private bool _autostartEnabled;
+    private bool _widgetHoverOpensFlyout;
     private StatusHostMode _hostMode = StatusHostMode.TrayIcon;
     private AppThemeMode _themeMode = AppThemeMode.System;
     private AppLanguage _language = AppLanguage.Ukrainian;
@@ -467,7 +468,19 @@ public sealed class SettingsViewModel : ObservableObject
         }
     }
 
-    /// <summary>Selected taskbar presentation host mode (system tray icon or Windows 11 taskbar widget).</summary>
+    /// <summary>Whether pointing at the widget opens the flyout.</summary>
+    public bool WidgetHoverOpensFlyout
+    {
+        get => _widgetHoverOpensFlyout;
+        set
+        {
+            if (SetProperty(ref _widgetHoverOpensFlyout, value))
+            {
+                NotifyDirtyStateChanged();
+            }
+        }
+    }
+
     public StatusHostMode HostMode
     {
         get => _hostMode;
@@ -706,6 +719,15 @@ public sealed class SettingsViewModel : ObservableObject
     /// <summary>
     /// Refreshes available regions and subgroups when a fresh schedule feed arrives while Settings is open.
     /// </summary>
+    public void RefreshFeedIfChanged(ScheduleFeed? feed)
+    {
+        // A 304 response updates the timestamp but shares the same region map.
+        if (!ReferenceEquals(_latestFeed?.Regions, feed?.Regions))
+        {
+            RefreshAvailableRegions(feed);
+        }
+    }
+
     public void RefreshAvailableRegions(ScheduleFeed? feed)
     {
         _latestFeed = feed;
@@ -815,7 +837,7 @@ public sealed class SettingsViewModel : ObservableObject
             HostMode = HostMode,
             ThemeMode = ThemeMode,
             Language = Language,
-            WidgetHoverOpensFlyout = _baselineSettings.WidgetHoverOpensFlyout
+            WidgetHoverOpensFlyout = WidgetHoverOpensFlyout
         };
 
         updated.Normalize();
@@ -837,6 +859,7 @@ public sealed class SettingsViewModel : ObservableObject
             CustomSoundPath = _baselineSettings.CustomSoundPath;
             AutostartEnabled = _baselineSettings.AutostartEnabled;
             HostMode = _baselineSettings.HostMode;
+            WidgetHoverOpensFlyout = _baselineSettings.WidgetHoverOpensFlyout;
             ThemeMode = _baselineSettings.ThemeMode;
             Language = _baselineSettings.Language;
 
@@ -1289,6 +1312,7 @@ public sealed class SettingsViewModel : ObservableObject
             !string.Equals(current.CustomSoundPath, _baselineSettings.CustomSoundPath, StringComparison.OrdinalIgnoreCase) ||
             current.AutostartEnabled != _baselineSettings.AutostartEnabled ||
             current.HostMode != _baselineSettings.HostMode ||
+            current.WidgetHoverOpensFlyout != _baselineSettings.WidgetHoverOpensFlyout ||
             current.ThemeMode != _baselineSettings.ThemeMode ||
             current.Language != _baselineSettings.Language)
         {

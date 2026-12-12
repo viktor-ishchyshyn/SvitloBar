@@ -193,6 +193,49 @@ public sealed class FeedPollingServiceTests : IDisposable
         Assert.True(fetchCount >= 2);
     }
 
+    [Fact]
+    public async Task UnwritableCache_PublishesOnlineFeedAndRetriesWithoutValidator()
+    {
+        var paths = new AppDataPaths(_tempDir);
+        Directory.CreateDirectory(paths.FeedCacheFilePath);
+        string json = CreateLvivFeedJson(new DateOnly(2026, 12, 11), true);
+        var client = new DelegateFeedClient((_, _) =>
+            Task.FromResult(FeedFetchResult.Updated(json, "new", DateTimeOffset.UtcNow)));
+        await using var service = new FeedPollingService(client, _cacheStore, new ScheduleDiffDetector(), () => [_lviv11]);
+        var outcome = await service.RefreshNowAsync();
+        Assert.False(outcome.IsOffline);
+        Assert.Equal(FeedFetchStatus.Updated, outcome.FetchStatus);
+        Assert.NotNull(service.CurrentFeed);
+        Assert.Null(service.CurrentETag);
+    }
+
+    [Fact]
+    public async Task DisposeAsync_CancelsAndWaitsForManualRefreshEvenWithoutPollingLoop()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var drain = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new DelegateFeedClient(async (_, token) =>
+        {
+            using var registration = token.Register(() => cancelled.TrySetResult());
+            started.SetResult();
+            await drain.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            token.ThrowIfCancellationRequested();
+            return FeedFetchResult.Failed(DateTimeOffset.UtcNow, "unexpected");
+        });
+
+        await using var service = new FeedPollingService(client, _cacheStore, new ScheduleDiffDetector(), () => []);
+        var refresh = service.RefreshNowAsync();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var shutdown = service.DisposeAsync().AsTask();
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(shutdown.IsCompleted);
+        drain.SetResult();
+        await shutdown.WaitAsync(TimeSpan.FromSeconds(5));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => refresh);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => service.RefreshNowAsync());
+    }
+
     private sealed class DelegateFeedClient(
         Func<string?, CancellationToken, Task<FeedFetchResult>> handler) : IFeedClient
     {

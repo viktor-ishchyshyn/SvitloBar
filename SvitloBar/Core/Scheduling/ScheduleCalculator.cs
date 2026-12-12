@@ -104,41 +104,43 @@ public sealed class ScheduleCalculator
         var combinedIntervals = BuildCombinedIntervals(effectiveToday, effectiveTomorrow);
 
         ScheduleInterval? currentInterval = null;
-        int currentIntervalIndex = -1;
-
-        for (int i = 0; i < combinedIntervals.Count; i++)
-        {
-            var interval = combinedIntervals[i];
-            if (interval.StartKyiv <= nowKyiv && nowKyiv < interval.EndKyiv)
-            {
-                currentInterval = interval;
-                currentIntervalIndex = i;
-                break;
-            }
-        }
-
         DateTime? nextEventTime = null;
         SlotState? nextEventState = null;
         TimeSpan? timeUntilNextEvent = null;
-
-        if (currentIntervalIndex >= 0 && currentIntervalIndex + 1 < combinedIntervals.Count)
-        {
-            var nextInterval = combinedIntervals[currentIntervalIndex + 1];
-            nextEventTime = nextInterval.StartKyiv;
-            nextEventState = nextInterval.State;
-            var remaining = nextInterval.StartKyiv - nowKyiv;
-            timeUntilNextEvent = remaining < TimeSpan.Zero ? TimeSpan.Zero : remaining;
-        }
-
         ScheduleInterval? nextOutageInterval = null;
         TimeSpan? timeUntilNextOutage = null;
 
         foreach (var interval in combinedIntervals)
         {
-            if (interval.State == SlotState.Outage && interval.StartKyiv > nowKyiv)
+            var end = KyivTimeProvider.ResolveBoundary(interval.EndKyiv);
+            if (end <= nowUtc)
             {
-                nextOutageInterval = interval;
-                timeUntilNextOutage = interval.StartKyiv - nowKyiv;
+                continue;
+            }
+
+            var start = KyivTimeProvider.ResolveBoundary(interval.StartKyiv);
+            if (start >= end)
+            {
+                continue; // The entire interval falls inside a DST gap.
+            }
+
+            if (start <= nowUtc)
+            {
+                currentInterval = interval;
+                continue;
+            }
+
+            if (currentInterval is not null && nextEventTime is null && interval.State != currentInterval.State)
+            {
+                nextEventTime = start.DateTime;
+                nextEventState = interval.State;
+                timeUntilNextEvent = start - nowUtc;
+            }
+
+            if (interval.State == SlotState.Outage && nextEventTime is not null)
+            {
+                nextOutageInterval = interval with { StartKyiv = start.DateTime, EndKyiv = end.DateTime };
+                timeUntilNextOutage = start - nowUtc;
                 break;
             }
         }

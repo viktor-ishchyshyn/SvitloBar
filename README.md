@@ -16,7 +16,7 @@
   - Upcoming scheduled outage warnings (**15** or **30 minutes** ahead) with automatic deduplication.
   - Schedule change notifications strictly scoped to your saved location profiles (ignoring updates in unrelated groups).
   - Independent toggles for outage warnings, schedule changes, and alert sounds, with built-in default chime or custom `.wav` / `.mp3` files.
-- **Offline Resilience:** Polls the upstream feed every 10 minutes using `ETag` conditional requests and caches the latest schedule atomically under `%LocalAppData%\SvitloBar\`, so countdowns and timelines continue working during power and internet outages.
+- **Offline Resilience:** Polls the upstream feed every 5 minutes using `ETag` conditional requests and caches the latest schedule atomically under `%LocalAppData%\SvitloBar\`, so countdowns and timelines continue working during power and internet outages.
 - **Zero-Elevation Autostart:** Registers cleanly under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` on first run and can be toggled anytime in Settings.
 
 ---

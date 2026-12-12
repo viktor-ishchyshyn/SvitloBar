@@ -291,13 +291,11 @@ public static class TaskbarWidgetRenderer
 
     private static StringFormat CreateTextFormat()
     {
-        var format = new StringFormat(StringFormat.GenericTypographic)
-        {
-            Alignment = StringAlignment.Near,
-            LineAlignment = StringAlignment.Center,
-            Trimming = StringTrimming.EllipsisCharacter,
-            FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.LineLimit
-        };
+        var format = StringFormat.GenericTypographic;
+        format.Alignment = StringAlignment.Near;
+        format.LineAlignment = StringAlignment.Center;
+        format.Trimming = StringTrimming.EllipsisCharacter;
+        format.FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.LineLimit;
         return format;
     }
 

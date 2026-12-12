@@ -68,7 +68,7 @@ internal sealed class TrayContextMenuController : IDisposable
     /// <summary>
     /// Displays the Fluent Dark menu anchored cleanly near the current cursor position.
     /// </summary>
-    public void ShowAtCursor()
+    public void ShowAtCursor(Rect anchor)
     {
         if (_disposed)
         {
@@ -82,7 +82,7 @@ internal sealed class TrayContextMenuController : IDisposable
         _activeMenuWindow = menuWindow;
 
         MenuOpened?.Invoke(this, EventArgs.Empty);
-        menuWindow.ShowAtCursor();
+        menuWindow.ShowAtCursor(anchor);
     }
 
     /// <summary>

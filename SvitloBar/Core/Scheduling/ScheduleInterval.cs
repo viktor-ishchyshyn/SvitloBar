@@ -14,7 +14,8 @@ public sealed record ScheduleInterval(DateTime StartKyiv, DateTime EndKyiv, Slot
     /// <summary>
     /// Total duration of this contiguous interval.
     /// </summary>
-    public TimeSpan Duration => EndKyiv - StartKyiv;
+    public TimeSpan Duration =>
+        KyivTimeProvider.ResolveBoundary(EndKyiv) - KyivTimeProvider.ResolveBoundary(StartKyiv);
 
     /// <summary>
     /// Indicates whether the interval extends past midnight into the following calendar day.

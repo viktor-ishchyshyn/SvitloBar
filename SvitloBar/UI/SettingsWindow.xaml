@@ -889,6 +889,16 @@
                                     </RadioButton>
                                 </Grid>
 
+                                <DockPanel Margin="0,12,0,0"
+                                           Visibility="{Binding IsTaskbarWidgetHostMode, Converter={StaticResource BoolToVis}}">
+                                    <CheckBox DockPanel.Dock="Right"
+                                              Style="{StaticResource FluentToggleSwitchStyle}"
+                                              IsChecked="{Binding WidgetHoverOpensFlyout, Mode=TwoWay}" />
+                                    <TextBlock Text="{loc:Loc SettingsWidgetHover}"
+                                               Foreground="{DynamicResource PrimaryTextBrush}"
+                                               VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </DockPanel>
+
                                 <TextBlock Text="{loc:Loc SettingsTaskbarModeHint}"
                                            Foreground="{DynamicResource MutedTextBrush}"
                                            FontFamily="{StaticResource AppFontFamily}"

@@ -39,6 +39,13 @@ public interface IStatusHost : IDisposable
     /// <param name="presentation">Updated status presentation for the primary location.</param>
     void UpdateStatus(HostStatusPresentation presentation);
 
+    /// <summary>Returns false when the shell is temporarily unavailable and rendering is deferred.</summary>
+    bool TryUpdateStatus(HostStatusPresentation presentation)
+    {
+        UpdateStatus(presentation);
+        return true;
+    }
+
     /// <summary>
     /// Returns screen bounds (in WPF device-independent pixels) used to anchor the flyout window.
     /// </summary>

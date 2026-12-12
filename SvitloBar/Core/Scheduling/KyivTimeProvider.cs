@@ -43,6 +43,23 @@ public static class KyivTimeProvider
         return DateOnly.FromDateTime(GetKyivLocalDateTime(timestamp));
     }
 
+    // The feed has one entry per wall-clock slot. Use the first occurrence of a
+    // repeated hour and collapse skipped boundaries onto the first valid minute.
+    internal static DateTimeOffset ResolveBoundary(DateTime local)
+    {
+        var zone = KyivTimeZone;
+        local = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+        while (zone.IsInvalidTime(local))
+        {
+            local = local.AddMinutes(1);
+        }
+
+        var offset = zone.IsAmbiguousTime(local)
+            ? zone.GetAmbiguousTimeOffsets(local).Max()
+            : zone.GetUtcOffset(local);
+        return new DateTimeOffset(local, offset);
+    }
+
     private static TimeZoneInfo ResolveKyivTimeZone()
     {
         foreach (string id in new[] { "FLE Standard Time", "Europe/Kyiv", "Europe/Kiev" })
@@ -59,6 +76,11 @@ public static class KyivTimeProvider
             }
         }
 
-        return TimeZoneInfo.Local;
+        System.Diagnostics.Trace.TraceWarning("Kyiv time zone unavailable. Using Eastern European rules.");
+        var spring = TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 3, 0, 0), 3, 5, DayOfWeek.Sunday);
+        var autumn = TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 4, 0, 0), 10, 5, DayOfWeek.Sunday);
+        var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
+            DateTime.MinValue.Date, DateTime.MaxValue.Date, TimeSpan.FromHours(1), spring, autumn);
+        return TimeZoneInfo.CreateCustomTimeZone("Kyiv fallback", TimeSpan.FromHours(2), "Kyiv", "EET", "EEST", [rule]);
     }
 }

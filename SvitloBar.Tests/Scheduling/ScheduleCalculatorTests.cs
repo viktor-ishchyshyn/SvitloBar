@@ -37,6 +37,42 @@ public sealed class ScheduleCalculatorTests
             new Dictionary<string, RegionSchedule>(StringComparer.OrdinalIgnoreCase) { ["lvivska-oblast"] = region });
     }
 
+    [Theory]
+    [InlineData(3, 29, 60)]
+    [InlineData(10, 25, 180)]
+    public void Countdown_UsesElapsedTimeAcrossKyivDst(int month, int day, int expectedMinutes)
+    {
+        var date = new DateOnly(2026, month, day);
+        var schedule = TestFeedBuilder.BuildDaySchedule(date, SlotState.PowerOn, (9, 12, SlotState.Outage));
+        var now = FakeClock.FromKyivLocal(2026, month, day, 2, 30);
+        var result = new ScheduleCalculator().Evaluate(CreateFeed(date, schedule), LvivProfile, now);
+        Assert.Equal(TimeSpan.FromMinutes(expectedMinutes), result.TimeUntilNextEvent);
+        Assert.Equal(result.TimeUntilNextEvent, result.TimeUntilNextOutage);
+    }
+
+    [Fact]
+    public void RepeatedHour_DoesNotRestartOutageOrWarnTwice()
+    {
+        var date = new DateOnly(2026, 10, 25);
+        var schedule = TestFeedBuilder.BuildDaySchedule(date, SlotState.PowerOn, (7, 8, SlotState.Outage));
+        var secondOccurrence = new DateTimeOffset(2026, 10, 25, 3, 15, 0, TimeSpan.FromHours(2));
+        var result = new ScheduleCalculator().Evaluate(CreateFeed(date, schedule), LvivProfile, secondOccurrence);
+        Assert.Equal(PowerStatus.Outage, result.CurrentStatus);
+        Assert.Equal(TimeSpan.FromMinutes(45), result.TimeUntilNextEvent);
+        Assert.Null(result.NextOutageInterval);
+    }
+
+    [Fact]
+    public void SpringGap_SkipsNonexistentOutage()
+    {
+        var date = new DateOnly(2026, 3, 29);
+        var schedule = TestFeedBuilder.BuildDaySchedule(date, SlotState.PowerOn, (6, 8, SlotState.Outage));
+        var beforeGap = FakeClock.FromKyivLocal(2026, 3, 29, 2, 45);
+        var result = new ScheduleCalculator().Evaluate(CreateFeed(date, schedule), LvivProfile, beforeGap);
+        Assert.Null(result.NextEventTimeKyiv);
+        Assert.Null(result.NextOutageInterval);
+    }
+
     [Fact]
     public void Evaluate_MidIntervalAndExactBoundaries_ComputesAccurateStatusAndCountdown()
     {
