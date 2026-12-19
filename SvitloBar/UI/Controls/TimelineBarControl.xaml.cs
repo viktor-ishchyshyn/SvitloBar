@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -161,11 +162,24 @@ public partial class TimelineBarControl : UserControl
     {
         if (d is TimelineBarControl control)
         {
+            if (e.OldValue is TimelineBarViewModel previous)
+            {
+                PropertyChangedEventManager.RemoveHandler(previous, control.OnMarkerChanged,
+                    nameof(TimelineBarViewModel.CurrentTimeFraction));
+            }
+            if (e.NewValue is TimelineBarViewModel current)
+            {
+                PropertyChangedEventManager.AddHandler(current, control.OnMarkerChanged,
+                    nameof(TimelineBarViewModel.CurrentTimeFraction));
+            }
+
             control.RenderCompactSegments();
             control.UpdateMarkerPosition();
             control.UpdateHourScalePositions();
         }
     }
+
+    private void OnMarkerChanged(object? sender, PropertyChangedEventArgs e) => UpdateMarkerPosition();
 
     private void OnControlLoaded(object sender, RoutedEventArgs e)
     {

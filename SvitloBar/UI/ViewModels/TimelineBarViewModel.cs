@@ -28,7 +28,43 @@ public sealed class TimelineBarViewModel : ObservableObject
     public bool ShowCurrentTimeMarker { get; }
 
     /// <summary>Normalized horizontal position [0.0, 1.0] for the current-time marker.</summary>
-    public double CurrentTimeFraction { get; }
+    public double CurrentTimeFraction
+    {
+        get => _currentTimeFraction;
+        private set => SetProperty(ref _currentTimeFraction, value);
+    }
+
+    private double _currentTimeFraction;
+
+    internal static TimelineBarViewModel? Reconcile(
+        TimelineBarViewModel? current, DaySchedule? day, string label, DateTime? now)
+    {
+        if (day is null)
+        {
+            return null;
+        }
+
+        bool showMarker = now.HasValue && DateOnly.FromDateTime(now.Value) == day.Date;
+        if (current is null || current.Date != day.Date || current.ShowCurrentTimeMarker != showMarker)
+        {
+            return FromDaySchedule(day, label, now);
+        }
+
+        for (int i = 0; i < day.Slots.Count; i++)
+        {
+            if (current.Segments[i].State != day.Slots[i].State)
+            {
+                return FromDaySchedule(day, label, now);
+            }
+        }
+
+        if (showMarker)
+        {
+            current.CurrentTimeFraction = now!.Value.TimeOfDay.TotalDays;
+        }
+
+        return current;
+    }
 
     /// <summary>Indicates whether any segment in this timeline is currently hovered.</summary>
     public bool HasActiveHover

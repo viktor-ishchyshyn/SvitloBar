@@ -58,6 +58,7 @@ public sealed class TaskbarWidgetHost : IHoverStatusHost
     private bool _suppressHoverUntilLeave;
     private bool _isContextMenuOpen;
     private bool _isSyncing;
+    private bool _redrawRequested;
     private bool _disposed;
     private readonly DispatcherCleanup _cleanup;
     private bool _hoverEnabled;
@@ -82,7 +83,12 @@ public sealed class TaskbarWidgetHost : IHoverStatusHost
         }
     }
 
-    internal void RequestResync() => ScheduleDebouncedResync();
+    internal void RequestResync()
+    {
+        // The compositor can lose a layered surface on resume even when its bounds are unchanged.
+        _redrawRequested = true;
+        ScheduleDebouncedResync();
+    }
 
     /// <inheritdoc />
     public event EventHandler? FlyoutRequested;
@@ -411,7 +417,7 @@ public sealed class TaskbarWidgetHost : IHoverStatusHost
             msg == TaskbarInterop.WmDpiChanged ||
             msg == TaskbarInterop.WmSettingChange)
         {
-            ScheduleDebouncedResync();
+            RequestResync();
         }
 
         return IntPtr.Zero;
@@ -419,9 +425,9 @@ public sealed class TaskbarWidgetHost : IHoverStatusHost
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
     {
-        if (!_disposed)
+        if (!_disposed && !_dispatcher.HasShutdownStarted)
         {
-            _ = _dispatcher.BeginInvoke(ScheduleDebouncedResync);
+            _ = _dispatcher.BeginInvoke(RequestResync);
         }
     }
 
@@ -636,6 +642,8 @@ public sealed class TaskbarWidgetHost : IHoverStatusHost
         bool needsAttach = !widget.IsAttached || widget.ParentTaskbarHandle != shell.TaskbarHandle;
         if (needsAttach)
         {
+            _hoverOpenTimer?.Stop();
+            _suppressHoverUntilLeave = false;
             _trackedRightNeighbors.Clear();
             _placementStabilizer.Reset();
         }
@@ -693,14 +701,18 @@ public sealed class TaskbarWidgetHost : IHoverStatusHost
 
         SyncScopedWinEventHooks(shell.TaskbarProcessId, shell.ExternalWidgetProcessIds);
 
-        return widget.RenderAndPosition(
+        bool redraw = _redrawRequested;
+        _redrawRequested = false;
+        bool rendered = widget.RenderAndPosition(
             status,
             compactText,
             isOffline,
             shell.Theme,
             clientBounds,
             dpiScale,
-            forceRedraw: needsAttach);
+            forceRedraw: needsAttach || redraw);
+        _redrawRequested |= !rendered;
+        return rendered;
     }
 
     private IReadOnlyList<PixelRect> ResolveEffectiveObstacles(

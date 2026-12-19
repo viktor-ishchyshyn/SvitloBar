@@ -321,6 +321,33 @@ public sealed class TaskbarWidgetAndHostManagerTests
     }
 
     [Fact]
+    public void Resume_RetriesFailedWidgetAndNeverOverridesAnExplicitTrayChoice()
+    {
+        var tray = new StubStatusHost(StatusHostMode.TrayIcon, false);
+        var recovered = new StubStatusHost(StatusHostMode.TaskbarWidget, false);
+        int attempts = 0;
+        using var manager = new StatusHostManager(mode =>
+            mode == StatusHostMode.TrayIcon ? tray :
+            ++attempts == 1 ? throw new InvalidOperationException() : recovered);
+        manager.SwitchMode(StatusHostMode.TaskbarWidget);
+        var status = new HostStatusPresentation(PowerStatus.PowerOn, "Home", "", "", "Home", false, false, null);
+        manager.UpdateStatus(status);
+        Assert.True(manager.UsedFallback);
+        manager.RequestWidgetResync();
+        Assert.Same(recovered, manager.ActiveHost);
+        Assert.Equal(status, recovered.LastPresentation);
+        Assert.True(tray.Disposed);
+
+        using var explicitTray = new StatusHostManager(mode => mode == StatusHostMode.TrayIcon
+            ? new StubStatusHost(mode, false) : throw new InvalidOperationException());
+        explicitTray.SwitchMode(StatusHostMode.TaskbarWidget);
+        explicitTray.SwitchMode(StatusHostMode.TrayIcon);
+        explicitTray.RequestWidgetResync();
+        Assert.False(explicitTray.UsedFallback);
+        Assert.Equal(StatusHostMode.TrayIcon, explicitTray.ActiveMode);
+    }
+
+    [Fact]
     public void PersistentRenderFailure_ResetsOnSuccessAndFallsBackWithLatestPresentation()
     {
         var widget = new StubStatusHost(StatusHostMode.TaskbarWidget, false);

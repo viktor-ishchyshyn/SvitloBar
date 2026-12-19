@@ -42,8 +42,22 @@ public sealed class StatusHostManager : IHoverStatusHost
         }
     }
 
-    internal void RequestWidgetResync() =>
+    internal void RequestWidgetResync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        // A failed widget no longer has a shell listener. Retry on resume while retaining the tray.
+        if (_usedFallback && _pendingWidget is null)
+        {
+            SwitchMode(StatusHostMode.TaskbarWidget);
+            return;
+        }
+
         (_pendingWidget ?? _activeHost as TaskbarWidgetHost)?.RequestResync();
+    }
 
     /// <summary>Currently active taskbar host mode (may differ from requested mode if fallback occurred).</summary>
     public StatusHostMode ActiveMode => _activeMode;

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using SvitloBar.Core.Models;
 using SvitloBar.Core.Scheduling;
 using SvitloBar.Resources;
+using SvitloBar.UI.Theming;
 
 namespace SvitloBar.UI.ViewModels;
 
@@ -20,6 +21,8 @@ public sealed class FlyoutViewModel : ObservableObject
     private Guid? _primaryProfileId;
     private Guid? _inspectedProfileId;
     private bool _suppressPersistence;
+    private AppLanguage _cardLanguage;
+    private bool _lightTheme;
 
     private LocationCardViewModel? _activeCard;
     private bool _isPinned;
@@ -241,24 +244,46 @@ public sealed class FlyoutViewModel : ObservableObject
         }
 
         bool isInspectedSecondary = activeSnapshot.Profile.Id != _primaryProfileId;
+        // Segment tooltips and converted brushes depend on the active language and palette.
+        bool reuse = _cardLanguage == UiStrings.CurrentLanguage && _lightTheme == ThemeManager.IsLightTheme;
+        if (!reuse)
+        {
+            _cardLanguage = UiStrings.CurrentLanguage;
+            _lightTheme = ThemeManager.IsLightTheme;
+            OnPropertyChanged(nameof(PinTooltip));
+        }
+
         ActiveCard = LocationCardViewModel.FromSnapshot(
             activeSnapshot,
             _lastIsOffline,
             _lastUpdatedUtc,
-            isInspected: isInspectedSecondary);
+            isInspected: isInspectedSecondary,
+            existing: reuse ? ActiveCard : null);
 
-        SecondaryCards.Clear();
+        int index = 0;
 
         // Keep primary profile first in the compact list when inspecting a secondary location so returning is effortless.
         foreach (var snapshot in _lastSnapshots
             .Where(s => s.Profile.Id != activeSnapshot.Profile.Id)
             .OrderByDescending(s => s.Profile.IsPrimary))
         {
-            SecondaryCards.Add(LocationCardViewModel.FromSnapshot(
-                snapshot,
-                _lastIsOffline,
-                _lastUpdatedUtc,
-                isInspected: false));
+            var previous = index < SecondaryCards.Count ? SecondaryCards[index] : null;
+            var card = LocationCardViewModel.FromSnapshot(snapshot, _lastIsOffline, _lastUpdatedUtc,
+                existing: reuse ? previous : null, compact: true);
+            if (previous is null)
+            {
+                SecondaryCards.Add(card);
+            }
+            else if (!ReferenceEquals(previous, card))
+            {
+                SecondaryCards[index] = card;
+            }
+            index++;
+        }
+
+        while (SecondaryCards.Count > index)
+        {
+            SecondaryCards.RemoveAt(SecondaryCards.Count - 1);
         }
 
         OnPropertyChanged(nameof(HasSecondaryCards));

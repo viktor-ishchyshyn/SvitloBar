@@ -1,4 +1,6 @@
 using Microsoft.Win32;
+using System.Diagnostics;
+using System.Windows.Threading;
 using System.Net.Http;
 using System.Windows;
 using SvitloBar.Core.Diff;
@@ -34,6 +36,7 @@ public partial class App : Application
     private OutageAlertScheduler? _alertScheduler;
     private AppCoordinator? _coordinator;
     private MemoryTrimmer? _memoryTrimmer;
+    private DispatcherTimer? _warmupTimer;
     private FlyoutViewModel? _flyoutViewModel;
     private FlyoutWindow? _flyoutWindow;
     private SettingsViewModel? _settingsViewModel;
@@ -134,8 +137,7 @@ public partial class App : Application
         }
         else
         {
-            // Compact transient startup allocations (feed JSON parsing, settings bootstrap) once idle.
-            _memoryTrimmer.ScheduleIdleTrim(TimeSpan.FromSeconds(5));
+            ScheduleFlyoutWarmup();
         }
     }
 
@@ -153,6 +155,7 @@ public partial class App : Application
         ThemeManager.ThemeChanged -= OnThemeChanged;
         ThemeManager.Shutdown();
 
+        CancelFlyoutWarmup();
         _memoryTrimmer?.Dispose();
         _memoryTrimmer = null;
 
@@ -306,8 +309,63 @@ public partial class App : Application
         _flyoutStateDirty = false;
     }
 
+    private void ScheduleFlyoutWarmup()
+    {
+        if (_flyoutWindow is not null || _warmupTimer is not null || Dispatcher.HasShutdownStarted)
+        {
+            return;
+        }
+
+        _warmupTimer = new DispatcherTimer(DispatcherPriority.ApplicationIdle, Dispatcher)
+        {
+            Interval = TimeSpan.FromSeconds(6)
+        };
+        _warmupTimer.Tick += OnFlyoutWarmup;
+        _warmupTimer.Start();
+    }
+
+    private void CancelFlyoutWarmup()
+    {
+        if (_warmupTimer is null)
+        {
+            return;
+        }
+
+        _warmupTimer.Stop();
+        _warmupTimer.Tick -= OnFlyoutWarmup;
+        _warmupTimer = null;
+    }
+
+    private void OnFlyoutWarmup(object? sender, EventArgs e)
+    {
+        CancelFlyoutWarmup();
+        if (_flyoutWindow is not null || _flyoutViewModel is null || !IsUiIdle() || Dispatcher.HasShutdownStarted)
+        {
+            return;
+        }
+
+        try
+        {
+            EnsureFlyoutStateSynced();
+            EnsureFlyoutWindow().PrepareHidden();
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning("Flyout preparation failed: {0}", ex);
+            if (_flyoutWindow is { IsVisible: false } window)
+            {
+                _flyoutWindow = null;
+                window.FlyoutHidden -= OnFlyoutHidden;
+                window.ForceClose();
+            }
+        }
+
+        ScheduleIdleMemoryTrimIfUiHidden();
+    }
+
     private FlyoutWindow EnsureFlyoutWindow()
     {
+        CancelFlyoutWarmup();
         if (_flyoutWindow is null)
         {
             _flyoutWindow = new FlyoutWindow(_flyoutViewModel!);
@@ -453,6 +511,7 @@ public partial class App : Application
             }
         }
         ScheduleIdleMemoryTrimIfUiHidden();
+        ScheduleFlyoutWarmup();
     }
 
     private void OpenFirstRunWindow()
@@ -509,7 +568,7 @@ public partial class App : Application
         }
         else
         {
-            ScheduleIdleMemoryTrimIfUiHidden();
+            ScheduleFlyoutWarmup();
         }
     }
 

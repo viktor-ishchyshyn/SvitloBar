@@ -91,6 +91,97 @@ public sealed class FlyoutViewModelTests
     }
 
     [Fact]
+    public void Tick_RefreshesMarkersAndCountdownWithoutReplacingCardsOrSegments()
+    {
+        var vm = new FlyoutViewModel(() => Task.CompletedTask);
+        var settings = new AppSettings { Profiles = [LvivPrimary, TernopilSecondary] };
+        var calculator = new ScheduleCalculator();
+        var now = FakeClock.FromKyivLocal(2026, 12, 11, 17, 40);
+        void Update(DateTimeOffset time)
+        {
+            var feed = BuildSampleFeed(true);
+            vm.UpdateState(settings.Profiles.Select(p => calculator.Evaluate(feed, p, time)).ToArray(),
+                settings, false, time);
+        }
+
+        Update(now);
+        var active = vm.ActiveCard!;
+        var today = active.TodayTimeline!;
+        var tomorrow = active.TomorrowTimeline;
+        var compact = Assert.Single(vm.SecondaryCards);
+        var miniTimeline = compact.TodayTimeline!;
+        var previousCountdown = active.HeroCountdownText;
+        var changes = new List<string?>();
+        today.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+        int mutations = 0;
+        vm.SecondaryCards.CollectionChanged += (_, _) => mutations++;
+        today.HighlightIntervalForSlot(38);
+
+        Update(now.AddMinutes(1));
+
+        Assert.Same(active, vm.ActiveCard);
+        Assert.Same(today, active.TodayTimeline);
+        Assert.Same(tomorrow, active.TomorrowTimeline);
+        Assert.Same(compact, Assert.Single(vm.SecondaryCards));
+        Assert.Same(miniTimeline, compact.TodayTimeline);
+        Assert.Equal(0, mutations);
+        Assert.Contains(nameof(TimelineBarViewModel.CurrentTimeFraction), changes);
+        Assert.Equal(1061.0 / 1440, today.CurrentTimeFraction, 8);
+        Assert.Equal(today.CurrentTimeFraction, miniTimeline.CurrentTimeFraction);
+        Assert.True(today.Segments[38].IsHighlighted);
+        Assert.NotEqual(previousCountdown, active.HeroCountdownText);
+
+        Update(now.AddHours(2));
+        Assert.Equal(PowerStatus.Outage, active.Status);
+        Assert.Same(today, active.TodayTimeline);
+        Assert.Equal(UiStrings.HeroLabelCurrentOutage, active.HeroNextEventCaption);
+    }
+
+    [Fact]
+    public void Changes_RefreshOnlyAffectedDaysAndInvalidateLocalizedContent()
+    {
+        var vm = new FlyoutViewModel(() => Task.CompletedTask);
+        var settings = new AppSettings { Profiles = [LvivPrimary, TernopilSecondary] };
+        var feed = BuildSampleFeed(true);
+        var now = FakeClock.FromKyivLocal(2026, 12, 11, 17, 40);
+        var calculator = new ScheduleCalculator();
+        var snapshot = calculator.Evaluate(feed, LvivPrimary, now);
+        var other = calculator.Evaluate(feed, TernopilSecondary, now);
+        vm.UpdateState([snapshot, other], settings, false, now);
+        var initial = vm.ActiveCard!.TodayTimeline;
+        var tomorrow = vm.ActiveCard.TomorrowTimeline;
+        var changed = snapshot with
+        {
+            EffectiveToday = TestFeedBuilder.BuildDaySchedule(snapshot.EffectiveToday!.Date, SlotState.Outage)
+        };
+        vm.UpdateState([changed, other], settings, true, now);
+        Assert.NotSame(initial, vm.ActiveCard.TodayTimeline);
+        Assert.Same(tomorrow, vm.ActiveCard.TomorrowTimeline);
+        Assert.True(vm.ActiveCard.IsOffline);
+        vm.SelectLocation(TernopilSecondary.Id);
+        Assert.Null(Assert.Single(vm.SecondaryCards).TomorrowTimeline);
+        vm.ReturnToPrimary();
+        Assert.NotNull(vm.ActiveCard!.TomorrowTimeline);
+
+        var language = UiStrings.CurrentLanguage;
+        try
+        {
+            UiStrings.ApplyLanguage(AppLanguage.English);
+            vm.UpdateState([snapshot, other], settings, false, now);
+            Assert.StartsWith(UiStrings.FlyoutTodayLabel, vm.ActiveCard.TodayTimeline!.Title);
+            var next = calculator.Evaluate(feed, LvivPrimary, now.AddHours(8));
+            vm.UpdateState([next], settings, true, now);
+            Assert.Equal(new DateOnly(2026, 12, 12), vm.ActiveCard.TodayTimeline!.Date);
+            Assert.True(vm.ActiveCard.TodayTimeline.ShowCurrentTimeMarker);
+            Assert.Null(vm.ActiveCard.TomorrowTimeline);
+        }
+        finally
+        {
+            UiStrings.ApplyLanguage(language);
+        }
+    }
+
+    [Fact]
     public void UpdateState_SingleProfileWithUnpublishedAndPublishedTomorrow_HidesOrShowsTomorrowTimeline()
     {
         var calculator = new ScheduleCalculator();

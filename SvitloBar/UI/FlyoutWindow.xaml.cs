@@ -67,6 +67,21 @@ public partial class FlyoutWindow : Window
         MouseLeave += OnFlyoutMouseLeave;
     }
 
+    // Allocate the hidden HWND and realize the templates without showing or activating the window.
+    internal void PrepareHidden()
+    {
+        if (IsVisible)
+        {
+            return;
+        }
+
+        _ = new WindowInteropHelper(this).EnsureHandle();
+        var root = (FrameworkElement)Content;
+        root.Measure(new Size(Width, double.PositiveInfinity));
+        root.Arrange(new Rect(root.DesiredSize));
+        root.UpdateLayout();
+    }
+
     /// <summary>
     /// Toggles flyout visibility while protecting against immediate deactivate-then-reopen flicker
     /// and promoting a freshly hover-opened flyout to click-active mode instead of slamming it shut.

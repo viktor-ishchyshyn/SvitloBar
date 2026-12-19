@@ -10,7 +10,7 @@ namespace SvitloBar.UI.ViewModels;
 /// Presentation model for a location profile displayed in either <c>PrimaryLocationCard</c>
 /// or a secondary <c>CompactLocationCard</c>.
 /// </summary>
-public sealed class LocationCardViewModel
+public sealed class LocationCardViewModel : ObservableObject
 {
     /// <summary>Unique profile identifier.</summary>
     public Guid ProfileId { get; init; }
@@ -37,31 +37,40 @@ public sealed class LocationCardViewModel
     public string GroupBadgeText { get; init; } = string.Empty;
 
     /// <summary>Current effective power status.</summary>
-    public PowerStatus Status { get; init; }
+    public PowerStatus Status => _status;
+    private PowerStatus _status;
 
     /// <summary>Localized live status text.</summary>
-    public string StatusText { get; init; } = string.Empty;
+    public string StatusText => _statusText;
+    private string _statusText = string.Empty;
 
     /// <summary>Whether regional emergency outages are active.</summary>
-    public bool IsEmergency { get; init; }
+    public bool IsEmergency => _isEmergency;
+    private bool _isEmergency;
 
     /// <summary>Whether today's schedule data is stale or missing.</summary>
-    public bool IsStale { get; init; }
+    public bool IsStale => _isStale;
+    private bool _isStale;
 
     /// <summary>Whether cached offline data is currently shown.</summary>
-    public bool IsOffline { get; init; }
+    public bool IsOffline => _isOffline;
+    private bool _isOffline;
 
     /// <summary>Formatted last-updated timestamp or offline indicator.</summary>
-    public string LastUpdatedText { get; init; } = string.Empty;
+    public string LastUpdatedText => _lastUpdatedText;
+    private string _lastUpdatedText = string.Empty;
 
     /// <summary>Prominent hero interval or status display (e.g. <c>19:00 – 21:00</c>).</summary>
-    public string HeroIntervalText { get; init; } = string.Empty;
+    public string HeroIntervalText => _heroIntervalText;
+    private string _heroIntervalText = string.Empty;
 
     /// <summary>Localized caption describing the upcoming transition.</summary>
-    public string HeroNextEventCaption { get; init; } = string.Empty;
+    public string HeroNextEventCaption => _heroNextEventCaption;
+    private string _heroNextEventCaption = string.Empty;
 
     /// <summary>Localized prominent countdown text.</summary>
-    public string HeroCountdownText { get; init; } = string.Empty;
+    public string HeroCountdownText => _heroCountdownText;
+    private string _heroCountdownText = string.Empty;
 
     /// <summary>Indicates whether the hero sub-row (next event caption or countdown) has content to display.</summary>
     public bool HasHeroSubline =>
@@ -69,16 +78,20 @@ public sealed class LocationCardViewModel
         !string.IsNullOrWhiteSpace(HeroCountdownText);
 
     /// <summary>Compact next-event text for single-row secondary cards.</summary>
-    public string CompactNextEventText { get; init; } = string.Empty;
+    public string CompactNextEventText => _compactNextEventText;
+    private string _compactNextEventText = string.Empty;
 
     /// <summary>Compact countdown duration for single-row secondary cards.</summary>
-    public string CompactCountdownText { get; init; } = string.Empty;
+    public string CompactCountdownText => _compactCountdownText;
+    private string _compactCountdownText = string.Empty;
 
     /// <summary>24-hour timeline model for today, or <c>null</c> when unavailable.</summary>
-    public TimelineBarViewModel? TodayTimeline { get; init; }
+    public TimelineBarViewModel? TodayTimeline => _todayTimeline;
+    private TimelineBarViewModel? _todayTimeline;
 
     /// <summary>24-hour timeline model for tomorrow, or <c>null</c> when unpublished.</summary>
-    public TimelineBarViewModel? TomorrowTimeline { get; init; }
+    public TimelineBarViewModel? TomorrowTimeline => _tomorrowTimeline;
+    private TimelineBarViewModel? _tomorrowTimeline;
 
     /// <summary>Indicates whether today's timeline should be rendered.</summary>
     public bool HasTodayTimeline => TodayTimeline is not null;
@@ -96,7 +109,9 @@ public sealed class LocationCardViewModel
         LocationStatusSnapshot snapshot,
         bool isOffline,
         DateTimeOffset? lastUpdatedUtc,
-        bool isInspected = false)
+        bool isInspected = false,
+        LocationCardViewModel? existing = null,
+        bool compact = false)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
@@ -106,6 +121,29 @@ public sealed class LocationCardViewModel
         string subtitle = hasCustomLabel ? regionName : string.Empty;
         string compactTitle = hasCustomLabel ? $"{snapshot.Profile.Label} · {regionName}" : regionName;
 
+        if (existing is null || existing.ProfileId != snapshot.Profile.Id ||
+            existing.IsPrimaryProfile != snapshot.Profile.IsPrimary || existing.IsInspected != isInspected ||
+            existing.Title != title || existing.Subtitle != subtitle || existing.GroupId != snapshot.Profile.GroupId)
+        {
+            existing = new LocationCardViewModel
+            {
+                ProfileId = snapshot.Profile.Id,
+                IsPrimaryProfile = snapshot.Profile.IsPrimary,
+                IsInspected = isInspected,
+                Title = title,
+                Subtitle = subtitle,
+                CompactTitle = compactTitle,
+                GroupId = snapshot.Profile.GroupId,
+                GroupBadgeText = UiStrings.Format(nameof(UiStrings.FlyoutGroupBadgeFormat), snapshot.Profile.GroupId)
+            };
+        }
+
+        existing.Update(snapshot, isOffline, lastUpdatedUtc, compact);
+        return existing;
+    }
+
+    private void Update(LocationStatusSnapshot snapshot, bool isOffline, DateTimeOffset? lastUpdatedUtc, bool compact)
+    {
         string statusText = StatusPresentationBuilder.GetStatusText(snapshot.CurrentStatus);
         string lastUpdatedText = FormatLastUpdated(lastUpdatedUtc, isOffline);
 
@@ -172,38 +210,32 @@ public sealed class LocationCardViewModel
             compactNextEvent = UiStrings.CompactNoDataShort;
         }
 
-        TimelineBarViewModel? todayTimeline = snapshot.EffectiveToday is not null
-            ? TimelineBarViewModel.FromDaySchedule(snapshot.EffectiveToday, UiStrings.FlyoutTodayLabel, snapshot.EvaluatedAtKyiv)
-            : null;
+        var todayTimeline = TimelineBarViewModel.Reconcile(
+            TodayTimeline, snapshot.EffectiveToday, UiStrings.FlyoutTodayLabel, snapshot.EvaluatedAtKyiv);
+        var tomorrowTimeline = compact ? null : TimelineBarViewModel.Reconcile(
+            TomorrowTimeline, snapshot.EffectiveTomorrow, UiStrings.FlyoutTomorrowLabel, null);
 
-        TimelineBarViewModel? tomorrowTimeline = snapshot.EffectiveTomorrow is not null
-            ? TimelineBarViewModel.FromDaySchedule(snapshot.EffectiveTomorrow, UiStrings.FlyoutTomorrowLabel, currentKyivTime: null)
-            : null;
-
-        return new LocationCardViewModel
-        {
-            ProfileId = snapshot.Profile.Id,
-            IsPrimaryProfile = snapshot.Profile.IsPrimary,
-            IsInspected = isInspected,
-            Title = title,
-            Subtitle = subtitle,
-            CompactTitle = compactTitle,
-            GroupId = snapshot.Profile.GroupId,
-            GroupBadgeText = UiStrings.Format(nameof(UiStrings.FlyoutGroupBadgeFormat), snapshot.Profile.GroupId),
-            Status = snapshot.CurrentStatus,
-            StatusText = statusText,
-            IsEmergency = snapshot.IsEmergency,
-            IsStale = snapshot.IsStale,
-            IsOffline = isOffline,
-            LastUpdatedText = lastUpdatedText,
-            HeroIntervalText = heroInterval,
-            HeroNextEventCaption = heroCaption,
-            HeroCountdownText = heroCountdown,
-            CompactNextEventText = compactNextEvent,
-            CompactCountdownText = compactCountdown,
-            TodayTimeline = todayTimeline,
-            TomorrowTimeline = tomorrowTimeline
-        };
+        bool hadHeroSubline = HasHeroSubline;
+        bool showedStaleNotice = ShowStaleNotice;
+        bool hadToday = HasTodayTimeline;
+        bool hadTomorrow = HasTomorrowTimeline;
+        SetProperty(ref _status, snapshot.CurrentStatus, nameof(Status));
+        SetProperty(ref _statusText, statusText, nameof(StatusText));
+        SetProperty(ref _isEmergency, snapshot.IsEmergency, nameof(IsEmergency));
+        SetProperty(ref _isStale, snapshot.IsStale, nameof(IsStale));
+        SetProperty(ref _isOffline, isOffline, nameof(IsOffline));
+        SetProperty(ref _lastUpdatedText, lastUpdatedText, nameof(LastUpdatedText));
+        SetProperty(ref _heroIntervalText, heroInterval, nameof(HeroIntervalText));
+        SetProperty(ref _heroNextEventCaption, heroCaption, nameof(HeroNextEventCaption));
+        SetProperty(ref _heroCountdownText, heroCountdown, nameof(HeroCountdownText));
+        SetProperty(ref _compactNextEventText, compactNextEvent, nameof(CompactNextEventText));
+        SetProperty(ref _compactCountdownText, compactCountdown, nameof(CompactCountdownText));
+        SetProperty(ref _todayTimeline, todayTimeline, nameof(TodayTimeline));
+        SetProperty(ref _tomorrowTimeline, tomorrowTimeline, nameof(TomorrowTimeline));
+        if (hadHeroSubline != HasHeroSubline) OnPropertyChanged(nameof(HasHeroSubline));
+        if (showedStaleNotice != ShowStaleNotice) OnPropertyChanged(nameof(ShowStaleNotice));
+        if (hadToday != HasTodayTimeline) OnPropertyChanged(nameof(HasTodayTimeline));
+        if (hadTomorrow != HasTomorrowTimeline) OnPropertyChanged(nameof(HasTomorrowTimeline));
     }
 
     private static string FormatLastUpdated(DateTimeOffset? lastUpdatedUtc, bool isOffline)
