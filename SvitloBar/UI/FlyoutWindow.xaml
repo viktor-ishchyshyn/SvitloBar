@@ -101,6 +101,10 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </StackPanel>
+                    <Button Command="{Binding OpenUpdatesCommand}"
+                            Visibility="{Binding Updates.HasUpdate, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}"
+                            Style="{StaticResource FluentSubtleChipButtonStyle}" Margin="0,12,0,0"
+                            Content="{Binding Updates.AvailableText}" HorizontalAlignment="Center" />
                 </StackPanel>
             </ScrollViewer>
         </Grid>

@@ -113,6 +113,8 @@ public sealed class AppSettings
 
     public FlyoutShortcut Shortcut { get; set; } = new();
 
+    public bool AutomaticUpdateChecks { get; set; } = true;
+
     /// <summary>
     /// Creates a new <see cref="AppSettings"/> instance populated with valid defaults.
     /// </summary>

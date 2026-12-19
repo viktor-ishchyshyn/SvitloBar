@@ -48,12 +48,12 @@
 ## Installation & Running
 
 ### Option 1: Windows Installer — Recommended ([GitHub Releases](https://github.com/viktor-ishchyshyn/SvitloBar/releases/latest))
-1. Download `SvitloBar-Setup-v1.0.0.exe` from the latest GitHub Release.
+1. Download `SvitloBar-Setup-vX.Y.Z.exe` from the latest GitHub Release.
 2. Run the installer (no administrator rights required — installs per-user into `%LocalAppData%\Programs\SvitloBar`, adds a Start Menu shortcut, and supports clean in-place upgrades and uninstallation).
 3. On first launch, choose your language, theme, region, queue, and startup preference in the onboarding window.
 
 ### Option 2: Portable Single-File Executable ([GitHub Releases](https://github.com/viktor-ishchyshyn/SvitloBar/releases/latest))
-1. Download `SvitloBar-Portable-v1.0.0.exe` from the latest GitHub Release.
+1. Download `SvitloBar-Portable-vX.Y.Z.exe` from the latest GitHub Release.
 2. Place it in any folder (for example `C:\Tools\SvitloBar\`) and double-click it — no installation or `.NET` runtime required.
 3. Click the lightning icon in the Windows system tray to open the flyout, or right-click it → **Settings** to manage your locations and alerts.
 
@@ -74,17 +74,29 @@ dotnet run --project SvitloBar\SvitloBar.csproj
 
 ---
 
+## Updates
+
+Starting with v1.0.1, SvitloBar checks [GitHub Releases](https://github.com/viktor-ishchyshyn/SvitloBar/releases/latest) one minute after startup and daily while running. You can disable this or check manually in **Settings → Updates**. The flyout shows a link when a newer stable version is available. Users of v1.0.0 need to install a newer release manually once.
+
+Choose **Download update** and confirm the restart after verification. SvitloBar checks the exact asset name, size and GitHub SHA-256 digest over HTTPS. This relies on the repository and GitHub account remaining secure. It does not independently authenticate a publisher signature.
+
+- Installed copies use the per-user installer and restart on success.
+- Portable copies keep the same filename and save the previous version in `.svitlobar-updates` next to the executable. The folder must be writable and support Windows Internet-zone metadata. If Windows blocks the launch, SvitloBar attempts to restore the original file.
+- If a download fails or you run a development build, use **GitHub Releases** to update manually.
+
 ## Building Release Artifacts (Portable + Installer)
 
 To run all unit tests, publish the standalone `win-x64` single-file executable, and compile the Inno Setup 6 installer in one command:
 
 ```powershell
-.\scripts\build-release.ps1 -Version 1.0.0
+.\scripts\build-release.ps1
 ```
 
+To distribute a new version, set `Version` in `SvitloBar/SvitloBar.csproj` to a higher `major.minor.patch` value and run the script. Create a GitHub release for the matching `vX.Y.Z` tag, attach both generated EXEs without renaming them, then publish it as the latest stable release. The script builds locally and never pushes tags or uploads binaries.
+
 Both release artifacts are written to `release/`:
-- `release\SvitloBar-Setup-v1.0.0.exe` — Inno Setup 6 per-user installer (Ukrainian & English)
-- `release\SvitloBar-Portable-v1.0.0.exe` — self-contained single-file portable executable
+- `release\SvitloBar-Setup-v1.0.1.exe` — Inno Setup 6 per-user installer (Ukrainian & English)
+- `release\SvitloBar-Portable-v1.0.1.exe` — self-contained single-file portable executable
 
 To build only the raw single-file executable without Inno Setup:
 

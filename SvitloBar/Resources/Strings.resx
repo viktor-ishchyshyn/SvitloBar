@@ -505,4 +505,55 @@
   <data name="ShortcutUnavailable" xml:space="preserve">
     <value>Не вдалося зареєструвати цю комбінацію у Windows. Можливо, її вже використовує інша програма. Виберіть іншу або вимкніть гарячу клавішу.</value>
   </data>
+  <data name="UpdateAutomatic" xml:space="preserve">
+    <value>Автоматично перевіряти оновлення</value>
+  </data>
+  <data name="UpdateIdle" xml:space="preserve">
+    <value>Можна перевірити наявність нової версії на GitHub.</value>
+  </data>
+  <data name="UpdateHint" xml:space="preserve">
+    <value>Раз на добу після запуску. Встановлення лише за вашим підтвердженням.</value>
+  </data>
+  <data name="UpdateChecking" xml:space="preserve">
+    <value>Перевіряємо випуски на GitHub…</value>
+  </data>
+  <data name="UpdateAvailable" xml:space="preserve">
+    <value>Доступна версія {0}</value>
+  </data>
+  <data name="UpdateCurrent" xml:space="preserve">
+    <value>Ви користуєтеся актуальною версією.</value>
+  </data>
+  <data name="UpdateCheck" xml:space="preserve">
+    <value>Перевірити</value>
+  </data>
+  <data name="UpdateDownload" xml:space="preserve">
+    <value>Завантажити оновлення</value>
+  </data>
+  <data name="UpdateDownloading" xml:space="preserve">
+    <value>Завантаження й перевірка файлу… {0}%</value>
+  </data>
+  <data name="UpdateCheckFailed" xml:space="preserve">
+    <value>Не вдалося перевірити випуски. Повторіть спробу пізніше або відкрийте GitHub.</value>
+  </data>
+  <data name="UpdateDownloadFailed" xml:space="preserve">
+    <value>Не вдалося завантажити або перевірити файл. Оновлення скасовано.</value>
+  </data>
+  <data name="UpdateUnsaved" xml:space="preserve">
+    <value>Спочатку збережіть або скасуйте зміни в налаштуваннях.</value>
+  </data>
+  <data name="UpdateConfirm" xml:space="preserve">
+    <value>Завантаження завершено. Встановити SvitloBar {0} з GitHub і перезапустити програму зараз?</value>
+  </data>
+  <data name="UpdateLaunchFailed" xml:space="preserve">
+    <value>Не вдалося запустити оновлення. Відкрийте SvitloBar знову або завантажте випуск із GitHub.</value>
+  </data>
+  <data name="UpdateBrowserFailed" xml:space="preserve">
+    <value>Не вдалося відкрити GitHub у браузері.</value>
+  </data>
+  <data name="UpdateReleases" xml:space="preserve">
+    <value>Випуски на GitHub</value>
+  </data>
+  <data name="UpdateSection" xml:space="preserve">
+    <value>Оновлення</value>
+  </data>
 </root>

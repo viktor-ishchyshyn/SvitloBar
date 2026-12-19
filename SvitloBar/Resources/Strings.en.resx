@@ -505,4 +505,55 @@
   <data name="ShortcutUnavailable" xml:space="preserve">
     <value>Windows could not register this shortcut. Another app may be using it. Choose a different combination or turn off the shortcut.</value>
   </data>
+  <data name="UpdateAutomatic" xml:space="preserve">
+    <value>Automatically check for updates</value>
+  </data>
+  <data name="UpdateIdle" xml:space="preserve">
+    <value>Check GitHub for a new version.</value>
+  </data>
+  <data name="UpdateHint" xml:space="preserve">
+    <value>Checks daily after startup. Installation requires your confirmation.</value>
+  </data>
+  <data name="UpdateChecking" xml:space="preserve">
+    <value>Checking GitHub releases…</value>
+  </data>
+  <data name="UpdateAvailable" xml:space="preserve">
+    <value>Version {0} is available</value>
+  </data>
+  <data name="UpdateCurrent" xml:space="preserve">
+    <value>You’re up to date.</value>
+  </data>
+  <data name="UpdateCheck" xml:space="preserve">
+    <value>Check now</value>
+  </data>
+  <data name="UpdateDownload" xml:space="preserve">
+    <value>Download update</value>
+  </data>
+  <data name="UpdateDownloading" xml:space="preserve">
+    <value>Downloading and verifying… {0}%</value>
+  </data>
+  <data name="UpdateCheckFailed" xml:space="preserve">
+    <value>Could not check releases. Try again later or open GitHub.</value>
+  </data>
+  <data name="UpdateDownloadFailed" xml:space="preserve">
+    <value>Could not download or verify the file. The update was canceled.</value>
+  </data>
+  <data name="UpdateUnsaved" xml:space="preserve">
+    <value>Save or discard changes in Settings first.</value>
+  </data>
+  <data name="UpdateConfirm" xml:space="preserve">
+    <value>Download complete. Install SvitloBar {0} from GitHub and restart the app now?</value>
+  </data>
+  <data name="UpdateLaunchFailed" xml:space="preserve">
+    <value>Could not start the update. Reopen SvitloBar or download the release from GitHub.</value>
+  </data>
+  <data name="UpdateBrowserFailed" xml:space="preserve">
+    <value>Could not open GitHub in your browser.</value>
+  </data>
+  <data name="UpdateReleases" xml:space="preserve">
+    <value>GitHub Releases</value>
+  </data>
+  <data name="UpdateSection" xml:space="preserve">
+    <value>Updates</value>
+  </data>
 </root>

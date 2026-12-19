@@ -12,6 +12,9 @@ namespace SvitloBar.UI.ViewModels;
 /// </summary>
 public sealed class FlyoutViewModel : ObservableObject
 {
+    public UpdateViewModel? Updates { get; init; }
+    public RelayCommand? OpenUpdatesCommand { get; init; }
+
     private readonly Func<Task> _refreshAction;
     private readonly Action<bool, bool>? _persistUiPreferences;
 

@@ -5,15 +5,15 @@
     Runs unit tests, publishes a self-contained single-file win-x64 release build of SvitloBar,
     copies the standalone portable executable into release/, and compiles the Inno Setup installer.
 .PARAMETER Version
-    Semantic release version (e.g., 1.0.0). Defaults to 1.0.0.
+    Release version. Defaults to the version declared in the project.
 .EXAMPLE
-    .\scripts\build-release.ps1 -Version 1.0.0
+    .\scripts\build-release.ps1 -Version 1.0.1
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $false)]
-    [ValidatePattern('^\d+\.\d+\.\d+([\-+][0-9A-Za-z\.-]+)?$')]
-    [string]$Version = "1.0.0"
+    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$')]
+    [string]$Version
 )
 
 Set-StrictMode -Version Latest
@@ -27,6 +27,20 @@ $publishedExe = Join-Path $publishDir "SvitloBar.exe"
 $releaseDir = Join-Path $repoRoot "release"
 $issPath = Join-Path $repoRoot "installer\SvitloBar.iss"
 
+if (-not $Version) {
+    $project = [xml](Get-Content -LiteralPath $projectPath -Raw)
+    $Version = $project.SelectSingleNode('/Project/PropertyGroup/Version').InnerText
+}
+if ($Version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$') {
+    throw "Invalid release version."
+}
+if ($Version -match '[-+]') {
+    Write-Warning "Only stable vX.Y.Z releases are eligible for in-app updates."
+}
+elseif (([Version]$Version).ToString(3) -cne $Version) {
+    throw "Use a stable version in major.minor.patch format without leading zeros."
+}
+
 $portableName = "SvitloBar-Portable-v$Version.exe"
 $setupBaseName = "SvitloBar-Setup-v$Version"
 $setupName = "$setupBaseName.exe"
@@ -37,7 +51,7 @@ Write-Host "=== SvitloBar Release Build v$Version ===" -ForegroundColor Cyan
 
 # 1. Run test suite
 Write-Host "`n[1/4] Running unit tests..." -ForegroundColor Yellow
-& dotnet test $solutionPath
+& dotnet test $solutionPath -c Release -warnaserror
 if ($LASTEXITCODE -ne 0) {
     throw "dotnet test failed with exit code $LASTEXITCODE."
 }
@@ -81,9 +95,18 @@ if (-not $isccPath) {
 }
 
 Write-Host "Using Inno Setup Compiler: $isccPath"
-& $isccPath "/DAppVersion=$Version" "/DPublishDir=$publishDir" "/DOutputDir=$releaseDir" "/DOutputBaseName=$setupBaseName" $issPath
-if ($LASTEXITCODE -ne 0) {
-    throw "ISCC.exe failed with exit code $LASTEXITCODE."
+# Retry one transient resource lock without changing the machine's security settings.
+$isccArguments = @("/DAppVersion=$Version", "/DPublishDir=$publishDir", "/DOutputDir=$releaseDir", "/DOutputBaseName=$setupBaseName", $issPath)
+for ($attempt = 1; $attempt -le 2; $attempt++) {
+    $compilerLog = & $isccPath @isccArguments 2>&1
+    $compilerExit = $LASTEXITCODE
+    $compilerLog | ForEach-Object { Write-Host $_ }
+    if ($compilerExit -eq 0) { break }
+    if ($attempt -eq 2 -or -not ($compilerLog -match 'EndUpdateResource failed.*\(110\)')) {
+        throw "ISCC.exe failed with exit code $compilerExit."
+    }
+    Write-Warning "Installer resources are temporarily locked. Retrying in two seconds."
+    Start-Sleep -Seconds 2
 }
 
 if (-not (Test-Path -LiteralPath $setupOutput)) {
@@ -93,6 +116,10 @@ if (-not (Test-Path -LiteralPath $setupOutput)) {
 Write-Host "`n=== Release Artifacts Ready ===" -ForegroundColor Green
 foreach ($artifact in @($portableOutput, $setupOutput)) {
     $item = Get-Item -LiteralPath $artifact
+    $productVersion = $item.VersionInfo.ProductVersion.Trim().Split('+')[0]
+    if ($productVersion -cne $Version.Split('+')[0]) {
+        throw "Unexpected product version in $($item.Name): $productVersion"
+    }
     $sizeMb = [Math]::Round($item.Length / 1MB, 2)
     $hash = (Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash
     Write-Host ("  {0} ({1} MB)" -f $item.Name, $sizeMb)

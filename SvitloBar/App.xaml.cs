@@ -38,6 +38,8 @@ public partial class App : Application
     private MemoryTrimmer? _memoryTrimmer;
     private DispatcherTimer? _warmupTimer;
     private GlobalHotkeyService? _hotkey;
+    private UpdateViewModel? _updates;
+    private VerifiedUpdate? _pendingUpdate;
     private FlyoutViewModel? _flyoutViewModel;
     private FlyoutWindow? _flyoutWindow;
     private SettingsViewModel? _settingsViewModel;
@@ -108,9 +110,18 @@ public partial class App : Application
             uiDispatcher: InvokeOnUiThread,
             alertScheduler: _alertScheduler);
 
+        _updates = new UpdateViewModel(new GitHubReleaseClient(), ConfirmUpdate);
         _flyoutViewModel = new FlyoutViewModel(
             refreshAction: () => _coordinator is { } coordinator ? coordinator.RefreshNowAsync() : Task.CompletedTask,
-            persistUiPreferences: (pinned, expanded) => _coordinator?.UpdateUiPreferences(pinned, expanded));
+            persistUiPreferences: (pinned, expanded) => _coordinator?.UpdateUiPreferences(pinned, expanded))
+        {
+            Updates = _updates,
+            OpenUpdatesCommand = new RelayCommand(() =>
+            {
+                OpenOrActivateSettingsWindow();
+                _settingsWindow?.ShowUpdates();
+            })
+        };
 
         _flyoutViewModel.SettingsRequested += OnSettingsOpenRequested;
 
@@ -141,7 +152,33 @@ public partial class App : Application
         else
         {
             ScheduleFlyoutWarmup();
+            _updates.SetAutomaticChecks(_coordinator.CurrentSettings.AutomaticUpdateChecks);
         }
+    }
+
+    private bool ConfirmUpdate(VerifiedUpdate package, Version version)
+    {
+        if (_settingsWindow is not { IsVisible: true } owner || _settingsViewModel is null)
+        {
+            return false;
+        }
+
+        if (_settingsViewModel.HasUnsavedChanges)
+        {
+            MessageBox.Show(owner, UiStrings.Get("UpdateUnsaved"), UiStrings.AppName,
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
+        }
+
+        if (MessageBox.Show(owner, UiStrings.Format("UpdateConfirm", version), UiStrings.AppName,
+            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+        {
+            return false;
+        }
+
+        _pendingUpdate = package;
+        Shutdown(0);
+        return true;
     }
 
     /// <inheritdoc />
@@ -158,6 +195,8 @@ public partial class App : Application
         ThemeManager.ThemeChanged -= OnThemeChanged;
         ThemeManager.Shutdown();
 
+        _updates?.Dispose();
+        _updates = null;
         _hotkey?.Dispose();
         _hotkey = null;
         CancelFlyoutWarmup();
@@ -217,6 +256,23 @@ public partial class App : Application
 
             _singleInstanceMutex.Dispose();
             _singleInstanceMutex = null;
+        }
+
+        if (_pendingUpdate is { } update)
+        {
+            using (update)
+            {
+                try
+                {
+                    update.Start();
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceError("Unable to launch update: {0}", ex.Message);
+                    MessageBox.Show(UiStrings.Get("UpdateLaunchFailed"), UiStrings.AppName,
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
         }
 
         base.OnExit(e);
@@ -476,14 +532,21 @@ public partial class App : Application
         _settingsViewModel = new SettingsViewModel(
             currentSettings: _coordinator.CurrentSettings,
             currentFeed: _coordinator.CurrentFeed,
-            saveSettingsAction: updated => _coordinator?.ApplySettings(updated),
+            saveSettingsAction: updated =>
+            {
+                _coordinator?.ApplySettings(updated);
+                _updates?.SetAutomaticChecks(updated.AutomaticUpdateChecks);
+            },
             testNotificationAction: (soundEnabled, customSoundPath) =>
                 _alertScheduler?.SendTestNotification(soundEnabled, customSoundPath),
             browseSoundFileAction: () => SettingsWindow.BrowseForSoundFile(_settingsWindow),
             previewThemeAction: mode => ThemeManager.ApplyTheme(mode),
             previewLanguageAction: lang => UiStrings.ApplyLanguage(lang),
             tryApplyShortcut: shortcut => _hotkey?.TryApply(shortcut) == true,
-            shortcutUnavailable: _coordinator.CurrentSettings.Shortcut.Enabled && _hotkey?.IsRegistered != true);
+            shortcutUnavailable: _coordinator.CurrentSettings.Shortcut.Enabled && _hotkey?.IsRegistered != true)
+        {
+            Updates = _updates
+        };
 
         _settingsWindow = new SettingsWindow(_settingsViewModel);
         _settingsWindow.Closed += OnSettingsWindowClosed;
@@ -508,6 +571,7 @@ public partial class App : Application
             _settingsWindow = null;
         }
 
+        _updates?.CancelDownload();
         _settingsViewModel = null;
         if (_coordinator is not null)
         {
@@ -552,6 +616,7 @@ public partial class App : Application
         _showFlyoutAfterFirstRun = completedByUser;
         _coordinator?.ApplySettings(settings);
         _hotkey?.TryApply(settings.Shortcut);
+        _updates?.SetAutomaticChecks(settings.AutomaticUpdateChecks);
         ThemeManager.ApplyTheme(settings.ThemeMode);
         if (UiStrings.CurrentLanguage != settings.Language)
         {

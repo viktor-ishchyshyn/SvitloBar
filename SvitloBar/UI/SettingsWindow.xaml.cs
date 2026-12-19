@@ -207,6 +207,9 @@ public partial class SettingsWindow : Window
         CloseOpenDropDowns();
     }
 
+    internal void ShowUpdates() =>
+        Dispatcher.InvokeAsync(() => UpdateSection.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
+
     private void OnShortcutRejected(object? sender, EventArgs e)
     {
         Dispatcher.InvokeAsync(() =>

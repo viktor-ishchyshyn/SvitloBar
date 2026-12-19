@@ -170,6 +170,7 @@ public sealed class SettingsViewModel : ObservableObject
     private ScheduleFeed? _latestFeed;
     private readonly Action<AppSettings> _saveSettingsAction;
     private readonly Func<FlyoutShortcut, bool>? _tryApplyShortcut;
+    private bool _automaticUpdateChecks;
     private bool _shortcutUnavailable;
     private FlyoutShortcut _shortcut = new();
     private readonly Action<bool, string?>? _testNotificationAction;
@@ -554,6 +555,20 @@ public sealed class SettingsViewModel : ObservableObject
     public IReadOnlyList<string> KeyOptions { get; } =
         Enumerable.Range('A', 26).Select(i => ((char)i).ToString()).ToArray();
 
+    public UpdateViewModel? Updates { get; init; }
+
+    public bool AutomaticUpdateChecks
+    {
+        get => _automaticUpdateChecks;
+        set
+        {
+            if (SetProperty(ref _automaticUpdateChecks, value))
+            {
+                NotifyDirtyStateChanged();
+            }
+        }
+    }
+
     public bool ShortcutEnabled
     {
         get => _shortcut.Enabled;
@@ -892,6 +907,7 @@ public sealed class SettingsViewModel : ObservableObject
             HostMode = HostMode,
             ThemeMode = ThemeMode,
             Language = Language,
+            AutomaticUpdateChecks = AutomaticUpdateChecks,
             Shortcut = _shortcut,
             WidgetHoverOpensFlyout = WidgetHoverOpensFlyout
         };
@@ -915,6 +931,7 @@ public sealed class SettingsViewModel : ObservableObject
             CustomSoundPath = _baselineSettings.CustomSoundPath;
             AutostartEnabled = _baselineSettings.AutostartEnabled;
             HostMode = _baselineSettings.HostMode;
+            AutomaticUpdateChecks = _baselineSettings.AutomaticUpdateChecks;
             _shortcut = _baselineSettings.Shortcut;
             WidgetHoverOpensFlyout = _baselineSettings.WidgetHoverOpensFlyout;
             ThemeMode = _baselineSettings.ThemeMode;
@@ -1368,6 +1385,7 @@ public sealed class SettingsViewModel : ObservableObject
             current.SoundAlertsEnabled != _baselineSettings.SoundAlertsEnabled ||
             !string.Equals(current.CustomSoundPath, _baselineSettings.CustomSoundPath, StringComparison.OrdinalIgnoreCase) ||
             current.AutostartEnabled != _baselineSettings.AutostartEnabled ||
+            current.AutomaticUpdateChecks != _baselineSettings.AutomaticUpdateChecks ||
             current.Shortcut != _baselineSettings.Shortcut ||
             current.HostMode != _baselineSettings.HostMode ||
             current.WidgetHoverOpensFlyout != _baselineSettings.WidgetHoverOpensFlyout ||

@@ -1,5 +1,5 @@
 ﻿#ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.0.1"
 #endif
 #ifndef PublishDir
   #define PublishDir "..\SvitloBar\bin\Release\net10.0-windows10.0.19041.0\win-x64\publish"
@@ -58,9 +58,15 @@ Name: "{autoprograms}\SvitloBar"; Filename: "{app}\SvitloBar.exe"; AppUserModelI
 Name: "{autodesktop}\SvitloBar"; Filename: "{app}\SvitloBar.exe"; Tasks: desktopicon
 
 [Run]
+Filename: "{app}\SvitloBar.exe"; Flags: nowait skipifnotsilent; Check: IsAppUpdate
 Filename: "{app}\SvitloBar.exe"; Description: "{cm:LaunchProgram,SvitloBar}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+function IsAppUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:SVITLOBARUPDATE|0}') = '1';
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   UserDataDir: string;
