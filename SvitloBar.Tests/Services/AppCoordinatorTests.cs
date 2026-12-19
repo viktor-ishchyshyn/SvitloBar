@@ -16,6 +16,7 @@ public sealed class AppCoordinatorTests : IDisposable
 {
     private readonly string _tempDir;
     private readonly AppDataPaths _paths;
+    private readonly AppLanguage _initialLanguage = UiStrings.CurrentLanguage;
 
     public AppCoordinatorTests()
     {
@@ -25,6 +26,8 @@ public sealed class AppCoordinatorTests : IDisposable
 
     public void Dispose()
     {
+        // First-run detection changes the process-wide language on non-Ukrainian runners.
+        UiStrings.ApplyLanguage(_initialLanguage);
         if (Directory.Exists(_tempDir))
         {
             Directory.Delete(_tempDir, recursive: true);
