@@ -169,6 +169,9 @@ public sealed class SettingsViewModel : ObservableObject
     private AppSettings _baselineSettings;
     private ScheduleFeed? _latestFeed;
     private readonly Action<AppSettings> _saveSettingsAction;
+    private readonly Func<FlyoutShortcut, bool>? _tryApplyShortcut;
+    private bool _shortcutUnavailable;
+    private FlyoutShortcut _shortcut = new();
     private readonly Action<bool, string?>? _testNotificationAction;
     private readonly Func<string?>? _browseSoundFileAction;
     private readonly Action<AppThemeMode>? _previewThemeAction;
@@ -199,6 +202,8 @@ public sealed class SettingsViewModel : ObservableObject
     /// Raised when the Settings window should close (after saving or canceling).
     /// </summary>
     public event EventHandler? CloseRequested;
+
+    public event EventHandler? ShortcutRejected;
 
     /// <summary>Saved location profiles currently configured by the user.</summary>
     public ObservableCollection<ProfileListItemViewModel> Profiles { get; } = [];
@@ -543,6 +548,45 @@ public sealed class SettingsViewModel : ObservableObject
         }
     }
 
+    public IReadOnlyList<string> ModifierOptions { get; } =
+        [FlyoutShortcut.ControlAlt, FlyoutShortcut.ControlShift, FlyoutShortcut.ControlAltShift];
+
+    public IReadOnlyList<string> KeyOptions { get; } =
+        Enumerable.Range('A', 26).Select(i => ((char)i).ToString()).ToArray();
+
+    public bool ShortcutEnabled
+    {
+        get => _shortcut.Enabled;
+        set => EditShortcut(_shortcut with { Enabled = value });
+    }
+
+    public string ShortcutModifiers
+    {
+        get => _shortcut.Modifiers;
+        set => EditShortcut(_shortcut with { Modifiers = value });
+    }
+
+    public string ShortcutKey
+    {
+        get => _shortcut.Key;
+        set => EditShortcut(_shortcut with { Key = value });
+    }
+
+    public bool ShortcutUnavailable
+    {
+        get => _shortcutUnavailable;
+        private set => SetProperty(ref _shortcutUnavailable, value);
+    }
+
+    private void EditShortcut(FlyoutShortcut value, [System.Runtime.CompilerServices.CallerMemberName] string? property = null)
+    {
+        if (value.IsValid() && SetProperty(ref _shortcut, value, property))
+        {
+            ShortcutUnavailable = false;
+            NotifyDirtyStateChanged();
+        }
+    }
+
     /// <summary>RadioButton binding helper for System theme mode.</summary>
     public bool IsSystemThemeMode
     {
@@ -681,7 +725,9 @@ public sealed class SettingsViewModel : ObservableObject
         Action<bool, string?>? testNotificationAction = null,
         Func<string?>? browseSoundFileAction = null,
         Action<AppThemeMode>? previewThemeAction = null,
-        Action<AppLanguage>? previewLanguageAction = null)
+        Action<AppLanguage>? previewLanguageAction = null,
+        Func<FlyoutShortcut, bool>? tryApplyShortcut = null,
+        bool shortcutUnavailable = false)
     {
         ArgumentNullException.ThrowIfNull(currentSettings);
         ArgumentNullException.ThrowIfNull(saveSettingsAction);
@@ -689,6 +735,8 @@ public sealed class SettingsViewModel : ObservableObject
         _baselineSettings = currentSettings;
         _latestFeed = currentFeed;
         _saveSettingsAction = saveSettingsAction;
+        _tryApplyShortcut = tryApplyShortcut;
+        _shortcutUnavailable = shortcutUnavailable;
         _testNotificationAction = testNotificationAction;
         _browseSoundFileAction = browseSoundFileAction;
         _previewThemeAction = previewThemeAction;
@@ -810,6 +858,13 @@ public sealed class SettingsViewModel : ObservableObject
 
         NormalizeWarningMinutesText();
         var updated = BuildUpdatedSettings();
+        ShortcutUnavailable = _tryApplyShortcut?.Invoke(updated.Shortcut) == false;
+        if (ShortcutUnavailable)
+        {
+            ShortcutRejected?.Invoke(this, EventArgs.Empty);
+            return false;
+        }
+
         _saveSettingsAction(updated);
         _baselineSettings = CloneNormalized(updated);
         NotifyDirtyStateChanged();
@@ -837,6 +892,7 @@ public sealed class SettingsViewModel : ObservableObject
             HostMode = HostMode,
             ThemeMode = ThemeMode,
             Language = Language,
+            Shortcut = _shortcut,
             WidgetHoverOpensFlyout = WidgetHoverOpensFlyout
         };
 
@@ -859,6 +915,7 @@ public sealed class SettingsViewModel : ObservableObject
             CustomSoundPath = _baselineSettings.CustomSoundPath;
             AutostartEnabled = _baselineSettings.AutostartEnabled;
             HostMode = _baselineSettings.HostMode;
+            _shortcut = _baselineSettings.Shortcut;
             WidgetHoverOpensFlyout = _baselineSettings.WidgetHoverOpensFlyout;
             ThemeMode = _baselineSettings.ThemeMode;
             Language = _baselineSettings.Language;
@@ -1311,6 +1368,7 @@ public sealed class SettingsViewModel : ObservableObject
             current.SoundAlertsEnabled != _baselineSettings.SoundAlertsEnabled ||
             !string.Equals(current.CustomSoundPath, _baselineSettings.CustomSoundPath, StringComparison.OrdinalIgnoreCase) ||
             current.AutostartEnabled != _baselineSettings.AutostartEnabled ||
+            current.Shortcut != _baselineSettings.Shortcut ||
             current.HostMode != _baselineSettings.HostMode ||
             current.WidgetHoverOpensFlyout != _baselineSettings.WidgetHoverOpensFlyout ||
             current.ThemeMode != _baselineSettings.ThemeMode ||
@@ -1344,29 +1402,8 @@ public sealed class SettingsViewModel : ObservableObject
 
     private static AppSettings CloneNormalized(AppSettings source)
     {
-        var clone = new AppSettings
-        {
-            Profiles = source.Profiles
-                .OrderByDescending(p => p.IsPrimary)
-                .Select(p => p with { })
-                .ToList(),
-            SecondaryCardsExpanded = source.SecondaryCardsExpanded,
-            FlyoutPinned = source.FlyoutPinned,
-            OutageWarningEnabled = source.OutageWarningEnabled,
-            OutageWarningMinutes = source.OutageWarningMinutes,
-            ScheduleChangeAlertsEnabled = source.ScheduleChangeAlertsEnabled,
-            NotifyOnlyPrimaryLocation = source.NotifyOnlyPrimaryLocation,
-            SoundAlertsEnabled = source.SoundAlertsEnabled,
-            CustomSoundPath = source.CustomSoundPath,
-            AutostartEnabled = source.AutostartEnabled,
-            FirstRunCompleted = source.FirstRunCompleted,
-            HostMode = source.HostMode,
-            ThemeMode = source.ThemeMode,
-            Language = source.Language,
-            WidgetHoverOpensFlyout = source.WidgetHoverOpensFlyout
-        };
-
-        clone.Normalize();
+        var clone = source.NormalizedCopy();
+        clone.Profiles = clone.Profiles.OrderByDescending(p => p.IsPrimary).ToList();
         return clone;
     }
 

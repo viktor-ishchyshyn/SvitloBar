@@ -689,6 +689,35 @@
 
                             <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,12" />
 
+                            <DockPanel>
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource FluentToggleSwitchStyle}"
+                                          AutomationProperties.Name="{loc:Loc ShortcutToggle}"
+                                          IsChecked="{Binding ShortcutEnabled, Mode=TwoWay}" />
+                                <TextBlock Text="{loc:Loc ShortcutToggle}" TextWrapping="Wrap" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource PrimaryTextBrush}" FontSize="13" />
+                            </DockPanel>
+                            <StackPanel Visibility="{Binding ShortcutEnabled, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{loc:Loc ShortcutHint}" TextWrapping="Wrap" Margin="0,3,0,9"
+                                           Foreground="{DynamicResource MutedTextBrush}" FontSize="11.5" />
+                                <StackPanel Orientation="Horizontal">
+                                    <ComboBox x:Name="ModifierComboBox" Width="188" Style="{StaticResource FluentComboBoxStyle}"
+                                              AutomationProperties.Name="{loc:Loc ShortcutModifiers}"
+                                              ItemsSource="{Binding ModifierOptions}"
+                                              SelectedItem="{Binding ShortcutModifiers, Mode=TwoWay}" />
+                                    <TextBlock Text="+" Margin="9,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource MutedTextBrush}" />
+                                    <ComboBox x:Name="KeyComboBox" Width="80" Style="{StaticResource FluentComboBoxStyle}"
+                                              AutomationProperties.Name="{loc:Loc ShortcutKey}"
+                                              ItemsSource="{Binding KeyOptions}"
+                                              SelectedItem="{Binding ShortcutKey, Mode=TwoWay}" />
+                                </StackPanel>
+                                <TextBlock x:Name="ShortcutWarning" Text="{loc:Loc ShortcutUnavailable}"
+                                           Visibility="{Binding ShortcutUnavailable, Converter={StaticResource BoolToVis}}"
+                                           TextWrapping="Wrap" Margin="0,7,0,0" FontSize="12"
+                                           Foreground="{DynamicResource EmergencyBrush}" />
+                            </StackPanel>
+                            <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,12" />
+
                             <!-- Application Language Selector (Ukrainian / English) -->
                             <StackPanel>
                                 <TextBlock Text="{loc:Loc SettingsLanguageLabel}"

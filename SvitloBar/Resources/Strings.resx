@@ -490,4 +490,19 @@
   <data name="FirstRunStartButton" xml:space="preserve">
     <value>Почати роботу</value>
   </data>
+  <data name="ShortcutToggle" xml:space="preserve">
+    <value>Гаряча клавіша для графіків</value>
+  </data>
+  <data name="ShortcutHint" xml:space="preserve">
+    <value>Відкриває або приховує графіки з будь-якої програми. Комбінація діятиме після збереження.</value>
+  </data>
+  <data name="ShortcutModifiers" xml:space="preserve">
+    <value>Клавіші-модифікатори</value>
+  </data>
+  <data name="ShortcutKey" xml:space="preserve">
+    <value>Літера</value>
+  </data>
+  <data name="ShortcutUnavailable" xml:space="preserve">
+    <value>Не вдалося зареєструвати цю комбінацію у Windows. Можливо, її вже використовує інша програма. Виберіть іншу або вимкніть гарячу клавішу.</value>
+  </data>
 </root>

@@ -111,6 +111,8 @@ public sealed class AppSettings
     /// </summary>
     public bool WidgetHoverOpensFlyout { get; set; }
 
+    public FlyoutShortcut Shortcut { get; set; } = new();
+
     /// <summary>
     /// Creates a new <see cref="AppSettings"/> instance populated with valid defaults.
     /// </summary>
@@ -141,6 +143,11 @@ public sealed class AppSettings
     /// </summary>
     public void Normalize()
     {
+        if (Shortcut is null || !Shortcut.IsValid())
+        {
+            Shortcut = new();
+        }
+
         if (OutageWarningMinutes < MinOutageWarningMinutes || OutageWarningMinutes > MaxOutageWarningMinutes)
         {
             OutageWarningMinutes = DefaultOutageWarningMinutes;

@@ -37,6 +37,7 @@ public partial class App : Application
     private AppCoordinator? _coordinator;
     private MemoryTrimmer? _memoryTrimmer;
     private DispatcherTimer? _warmupTimer;
+    private GlobalHotkeyService? _hotkey;
     private FlyoutViewModel? _flyoutViewModel;
     private FlyoutWindow? _flyoutWindow;
     private SettingsViewModel? _settingsViewModel;
@@ -124,6 +125,8 @@ public partial class App : Application
 
         _coordinator.SettingsWriteFailed += OnSettingsWriteFailed;
         _coordinator.Start();
+        _hotkey = new GlobalHotkeyService(ToggleFlyoutWindow);
+        _hotkey.TryApply(_coordinator.CurrentSettings.Shortcut);
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
         SystemEvents.TimeChanged += OnTimeChanged;
 
@@ -155,6 +158,8 @@ public partial class App : Application
         ThemeManager.ThemeChanged -= OnThemeChanged;
         ThemeManager.Shutdown();
 
+        _hotkey?.Dispose();
+        _hotkey = null;
         CancelFlyoutWarmup();
         _memoryTrimmer?.Dispose();
         _memoryTrimmer = null;
@@ -476,7 +481,9 @@ public partial class App : Application
                 _alertScheduler?.SendTestNotification(soundEnabled, customSoundPath),
             browseSoundFileAction: () => SettingsWindow.BrowseForSoundFile(_settingsWindow),
             previewThemeAction: mode => ThemeManager.ApplyTheme(mode),
-            previewLanguageAction: lang => UiStrings.ApplyLanguage(lang));
+            previewLanguageAction: lang => UiStrings.ApplyLanguage(lang),
+            tryApplyShortcut: shortcut => _hotkey?.TryApply(shortcut) == true,
+            shortcutUnavailable: _coordinator.CurrentSettings.Shortcut.Enabled && _hotkey?.IsRegistered != true);
 
         _settingsWindow = new SettingsWindow(_settingsViewModel);
         _settingsWindow.Closed += OnSettingsWindowClosed;
@@ -544,6 +551,7 @@ public partial class App : Application
     {
         _showFlyoutAfterFirstRun = completedByUser;
         _coordinator?.ApplySettings(settings);
+        _hotkey?.TryApply(settings.Shortcut);
         ThemeManager.ApplyTheme(settings.ThemeMode);
         if (UiStrings.CurrentLanguage != settings.Language)
         {

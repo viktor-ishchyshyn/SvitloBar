@@ -490,4 +490,19 @@
   <data name="FirstRunStartButton" xml:space="preserve">
     <value>Get started</value>
   </data>
+  <data name="ShortcutToggle" xml:space="preserve">
+    <value>Global shortcut for schedules</value>
+  </data>
+  <data name="ShortcutHint" xml:space="preserve">
+    <value>Show or hide schedules from any app. The shortcut takes effect when you save.</value>
+  </data>
+  <data name="ShortcutModifiers" xml:space="preserve">
+    <value>Modifier keys</value>
+  </data>
+  <data name="ShortcutKey" xml:space="preserve">
+    <value>Letter key</value>
+  </data>
+  <data name="ShortcutUnavailable" xml:space="preserve">
+    <value>Windows could not register this shortcut. Another app may be using it. Choose a different combination or turn off the shortcut.</value>
+  </data>
 </root>

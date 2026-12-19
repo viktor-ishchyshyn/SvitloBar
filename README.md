@@ -28,6 +28,7 @@
 - **System Tray & Experimental Windows 11 Taskbar Widget:**
   - **System Tray (Default):** Crisp colored lightning icon with live countdown tooltip and a custom Fluent WPF context menu.
   - **Taskbar Widget (Experimental, Windows 11):** Pure native Win32 child layered window embedded in the taskbar with DPI/theme sync, sibling widget collision avoidance, optional hover-to-open flyout, and automatic fallback to tray.
+- **Global shortcut.** Under Settings → System, choose modifiers and a letter (for example, `Ctrl + Alt + S`) to toggle the flyout. This option starts off. If Windows rejects a combination, the previous shortcut remains active. Windows cannot detect shortcuts handled locally by other apps.
 - **Native Windows 11 Toast & Sound Alerts:**
   - Configurable upcoming outage warnings (**1–120 minutes** ahead) with deduplication.
   - Schedule change and emergency outage notifications scoped to either your **primary location** or **all saved locations**.

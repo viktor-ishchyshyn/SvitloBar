@@ -40,6 +40,11 @@ public partial class SettingsWindow : Window
         InitializeComponent();
 
         _viewModel.CloseRequested += OnCloseRequested;
+        _viewModel.ShortcutRejected += OnShortcutRejected;
+        if (_viewModel.ShortcutUnavailable)
+        {
+            Loaded += OnShortcutRejected;
+        }
         PreviewKeyDown += OnSettingsPreviewKeyDown;
         LocationChanged += OnWindowLocationChanged;
         Closed += OnSettingsClosed;
@@ -202,31 +207,29 @@ public partial class SettingsWindow : Window
         CloseOpenDropDowns();
     }
 
+    private void OnShortcutRejected(object? sender, EventArgs e)
+    {
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (!IsVisible) return;
+            ModifierComboBox.Focus();
+            ShortcutWarning.BringIntoView();
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
     private ComboBox? GetOpenComboBox()
     {
-        if (RegionComboBox.IsDropDownOpen)
-        {
-            return RegionComboBox;
-        }
-
-        if (GroupComboBox.IsDropDownOpen)
-        {
-            return GroupComboBox;
-        }
-
-        return null;
+        if (RegionComboBox.IsDropDownOpen) return RegionComboBox;
+        if (GroupComboBox.IsDropDownOpen) return GroupComboBox;
+        if (ModifierComboBox.IsDropDownOpen) return ModifierComboBox;
+        return KeyComboBox.IsDropDownOpen ? KeyComboBox : null;
     }
 
     private void CloseOpenDropDowns()
     {
-        if (RegionComboBox.IsDropDownOpen)
+        if (GetOpenComboBox() is { } open)
         {
-            RegionComboBox.IsDropDownOpen = false;
-        }
-
-        if (GroupComboBox.IsDropDownOpen)
-        {
-            GroupComboBox.IsDropDownOpen = false;
+            open.IsDropDownOpen = false;
         }
     }
 
@@ -326,6 +329,8 @@ public partial class SettingsWindow : Window
     {
         StopSmoothScrolling();
         _viewModel.CloseRequested -= OnCloseRequested;
+        _viewModel.ShortcutRejected -= OnShortcutRejected;
+        Loaded -= OnShortcutRejected;
         PreviewKeyDown -= OnSettingsPreviewKeyDown;
         LocationChanged -= OnWindowLocationChanged;
         Closed -= OnSettingsClosed;

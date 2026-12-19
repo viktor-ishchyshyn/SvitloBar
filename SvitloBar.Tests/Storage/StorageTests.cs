@@ -25,6 +25,20 @@ public sealed class StorageTests : IDisposable
     }
 
     [Fact]
+    public void Shortcut_RoundTripsAndInvalidCombinationsDefaultToDisabled()
+    {
+        var store = new SettingsStore(_paths);
+        var settings = AppSettings.CreateDefault();
+        Assert.False(settings.Shortcut.Enabled);
+        settings.Shortcut = new FlyoutShortcut { Enabled = true, Modifiers = FlyoutShortcut.ControlShift, Key = "Y" };
+        store.Save(settings);
+        Assert.Equal(settings.Shortcut, store.Load().Shortcut);
+        settings.Shortcut = settings.Shortcut with { Modifiers = "" };
+        store.Save(settings);
+        Assert.False(store.Load().Shortcut.Enabled);
+    }
+
+    [Fact]
     public async Task FeedCacheStore_SaveAndTryLoad_RoundTripsAtomicallyAndPreservesCacheOnInvalidWrite()
     {
         var store = new FeedCacheStore(_paths);
