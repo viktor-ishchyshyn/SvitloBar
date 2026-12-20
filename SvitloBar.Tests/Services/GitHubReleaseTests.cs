@@ -38,6 +38,7 @@ public sealed class GitHubReleaseTests : IDisposable
 
     private static GitHubReleaseClient Client(string json) => new(new Handler(req =>
     {
+        if (req.Method == HttpMethod.Head) return new HttpResponseMessage(HttpStatusCode.MethodNotAllowed);
         Assert.Equal("https://api.github.com/repos/viktor-ishchyshyn/SvitloBar/releases/latest", req.RequestUri!.AbsoluteUri);
         Assert.NotEmpty(req.Headers.UserAgent);
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) };
@@ -71,6 +72,89 @@ public sealed class GitHubReleaseTests : IDisposable
             using var client = Client(json);
             await Assert.ThrowsAsync<InvalidDataException>(() => client.CheckAsync(Installed, UpdateKind.Setup, default));
         }
+    }
+
+    private static HttpResponseMessage LatestRedirect(string tag) => new(HttpStatusCode.Found)
+    {
+        Headers = { Location = new Uri($"{GitHubReleaseClient.ReleasesUrl}/tag/{tag}") }
+    };
+
+    [Fact]
+    public async Task CurrentRelease_UsesOnlyPublicHeadRequest()
+    {
+        int requests = 0;
+        using var client = new GitHubReleaseClient(new Handler(req =>
+        {
+            requests++;
+            Assert.Equal(HttpMethod.Head, req.Method);
+            Assert.Equal(GitHubReleaseClient.ReleasesUrl + "/latest", req.RequestUri!.AbsoluteUri);
+            return LatestRedirect("v1.2.0");
+        }));
+        Assert.Null(await client.CheckAsync(Installed, UpdateKind.Setup, default));
+        Assert.Equal(1, requests);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NewRelease_UsesPinnedManifestWithoutApi(bool portable)
+    {
+        var kind = portable ? UpdateKind.Portable : UpdateKind.Setup;
+        using var client = new GitHubReleaseClient(new Handler(req =>
+        {
+            if (req.Method == HttpMethod.Head) return LatestRedirect("v1.10.0");
+            Assert.Equal(GitHubReleaseClient.ReleasesUrl + "/download/v1.10.0/SvitloBar-update-v1.10.0.json",
+                req.RequestUri!.AbsoluteUri);
+            var manifest = new
+            {
+                tag_name = "v1.10.0",
+                assets = new[] { new { name = $"SvitloBar-{kind}-v1.10.0.exe", size = 4, digest = $"sha256:{Hash}" } }
+            };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(manifest)) };
+        }));
+        var asset = await client.CheckAsync(Installed, kind, default);
+        Assert.NotNull(asset);
+        Assert.Equal(Hash, asset.Sha256);
+        Assert.Equal(new Version(1, 10, 0), asset.Version);
+    }
+
+    [Fact]
+    public async Task MissingManifest_FallsBackToMatchingApiRelease()
+    {
+        using var client = new GitHubReleaseClient(new Handler(req =>
+        {
+            if (req.Method == HttpMethod.Head) return LatestRedirect("v1.10.0");
+            if (req.RequestUri!.Host == "github.com") return new HttpResponseMessage(HttpStatusCode.NotFound);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Release()) };
+        }));
+        Assert.Equal(Hash, (await client.CheckAsync(Installed, UpdateKind.Setup, default))!.Sha256);
+    }
+
+    [Fact]
+    public async Task MismatchedManifest_DoesNotAuthorizeADifferentVersion()
+    {
+        using var client = new GitHubReleaseClient(new Handler(req =>
+            req.Method == HttpMethod.Head ? LatestRedirect("v1.9.0") :
+                new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Release()) }));
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.CheckAsync(Installed, UpdateKind.Setup, default));
+    }
+
+    [Theory]
+    [InlineData(403)]
+    [InlineData(429)]
+    public async Task ApiLimit_ProvidesRetryTimeWhenWebRouteIsDown(int status)
+    {
+        using var client = new GitHubReleaseClient(new Handler(req =>
+        {
+            if (req.Method == HttpMethod.Head) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            var response = new HttpResponseMessage((HttpStatusCode)status);
+            response.Headers.Add("X-RateLimit-Remaining", "0");
+            response.Headers.Add("X-RateLimit-Reset", "1797760570");
+            return response;
+        }));
+        var failure = await Assert.ThrowsAsync<ReleaseLimitException>(
+            () => client.CheckAsync(Installed, UpdateKind.Setup, default));
+        Assert.Equal(1797760570, failure.RetryAt.ToUnixTimeSeconds());
     }
 
     [Fact]

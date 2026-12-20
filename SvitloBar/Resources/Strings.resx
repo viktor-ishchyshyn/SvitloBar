@@ -556,4 +556,19 @@
   <data name="UpdateSection" xml:space="preserve">
     <value>Оновлення</value>
   </data>
+  <data name="UpdateQuota" xml:space="preserve">
+    <value>Вичерпано ліміт GitHub. Повторіть перевірку після {0}.</value>
+  </data>
+  <data name="UpdateTimeout" xml:space="preserve">
+    <value>GitHub не відповів вчасно. Спробуйте ще раз.</value>
+  </data>
+  <data name="UpdateOffline" xml:space="preserve">
+    <value>Не вдалося підключитися до GitHub. Перевірте з’єднання.</value>
+  </data>
+  <data name="UpdateHttpError" xml:space="preserve">
+    <value>GitHub відхилив запит або тимчасово недоступний.</value>
+  </data>
+  <data name="UpdateInvalidMetadata" xml:space="preserve">
+    <value>Не вдалося підтвердити дані випуску. Перевірте випуск на GitHub.</value>
+  </data>
 </root>

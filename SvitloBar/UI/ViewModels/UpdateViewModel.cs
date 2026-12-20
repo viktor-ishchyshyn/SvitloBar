@@ -14,6 +14,7 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _operation;
     private ReleaseAsset? _available;
     private string _status = "UpdateIdle";
+    private DateTimeOffset? _retryAt;
     private int _percent;
     private bool _disposed;
 
@@ -25,6 +26,7 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
     public string StatusText => _status switch
     {
         "UpdateAvailable" => AvailableText,
+        "UpdateQuota" => UiStrings.Format(_status, _retryAt!.Value.ToLocalTime().ToString("HH:mm:ss")),
         "UpdateDownloading" => UiStrings.Format(_status, _percent),
         _ => UiStrings.Get(_status)
     };
@@ -67,7 +69,7 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
         }
         else if (!_disposed && !_timer.IsEnabled)
         {
-            _timer.Interval = TimeSpan.FromMinutes(1);
+            _timer.Interval = _retryAt.HasValue ? RetryDelay() : TimeSpan.FromMinutes(1);
             _timer.Start();
         }
     }
@@ -96,10 +98,17 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
         InstallCommand.RaiseCanExecuteChanged();
     }
 
+    private TimeSpan RetryDelay()
+    {
+        var delay = _retryAt.GetValueOrDefault() - DateTimeOffset.UtcNow + TimeSpan.FromSeconds(5);
+        return TimeSpan.FromSeconds(Math.Clamp(delay.TotalSeconds, 10, 86400));
+    }
+
     private async Task CheckAsync()
     {
         using var operation = _operation = new CancellationTokenSource();
         _available = null;
+        _retryAt = null;
         SetStatus("UpdateChecking");
         try
         {
@@ -112,7 +121,16 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             Trace.TraceWarning("Release check failed: {0}", ex.Message);
-            _status = "UpdateCheckFailed";
+            _status = ex switch
+            {
+                ReleaseLimitException limit => SetRetryTime(limit.RetryAt),
+                OperationCanceledException => "UpdateTimeout",
+                System.Net.Http.HttpRequestException { StatusCode: null } => "UpdateOffline",
+                System.Net.Http.HttpRequestException => "UpdateHttpError",
+                System.IO.InvalidDataException or System.Text.Json.JsonException or KeyNotFoundException
+                    or InvalidOperationException or FormatException => "UpdateInvalidMetadata",
+                _ => "UpdateCheckFailed"
+            };
         }
         finally
         {
@@ -121,11 +139,22 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
             {
                 if (_timer.IsEnabled)
                 {
-                    _timer.Interval = _status == "UpdateCheckFailed" ? TimeSpan.FromHours(1) : TimeSpan.FromDays(1);
+                    _timer.Interval = _status switch
+                    {
+                        "UpdateCurrent" or "UpdateAvailable" => TimeSpan.FromDays(1),
+                        "UpdateQuota" => RetryDelay(),
+                        _ => TimeSpan.FromMinutes(15)
+                    };
                 }
                 SetStatus(_status);
             }
         }
+    }
+
+    private string SetRetryTime(DateTimeOffset time)
+    {
+        _retryAt = time;
+        return "UpdateQuota";
     }
 
     private async Task InstallAsync()

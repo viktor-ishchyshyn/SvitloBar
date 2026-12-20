@@ -556,4 +556,19 @@
   <data name="UpdateSection" xml:space="preserve">
     <value>Updates</value>
   </data>
+  <data name="UpdateQuota" xml:space="preserve">
+    <value>GitHub request limit reached. Check again after {0}.</value>
+  </data>
+  <data name="UpdateTimeout" xml:space="preserve">
+    <value>GitHub timed out. Try again.</value>
+  </data>
+  <data name="UpdateOffline" xml:space="preserve">
+    <value>Could not connect to GitHub. Check your connection.</value>
+  </data>
+  <data name="UpdateHttpError" xml:space="preserve">
+    <value>GitHub denied the request or is temporarily unavailable.</value>
+  </data>
+  <data name="UpdateInvalidMetadata" xml:space="preserve">
+    <value>Could not verify the release metadata. Check the release on GitHub.</value>
+  </data>
 </root>

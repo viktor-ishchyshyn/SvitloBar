@@ -7,7 +7,7 @@
 .PARAMETER Version
     Release version. Defaults to the version declared in the project.
 .EXAMPLE
-    .\scripts\build-release.ps1 -Version 1.0.1
+    .\scripts\build-release.ps1 -Version 1.0.2
 #>
 [CmdletBinding()]
 param(
@@ -114,7 +114,7 @@ if (-not (Test-Path -LiteralPath $setupOutput)) {
 }
 
 Write-Host "`n=== Release Artifacts Ready ===" -ForegroundColor Green
-foreach ($artifact in @($portableOutput, $setupOutput)) {
+$assets = foreach ($artifact in @($portableOutput, $setupOutput)) {
     $item = Get-Item -LiteralPath $artifact
     $productVersion = $item.VersionInfo.ProductVersion.Trim().Split('+')[0]
     if ($productVersion -cne $Version.Split('+')[0]) {
@@ -125,4 +125,11 @@ foreach ($artifact in @($portableOutput, $setupOutput)) {
     Write-Host ("  {0} ({1} MB)" -f $item.Name, $sizeMb)
     Write-Host ("    Path:   {0}" -f $item.FullName)
     Write-Host ("    SHA256: {0}" -f $hash)
+    [ordered]@{ name = $item.Name; size = $item.Length; digest = "sha256:$($hash.ToLowerInvariant())" }
 }
+
+# Keep the manifest on the same immutable version path as its two executables.
+$manifestPath = Join-Path $releaseDir "SvitloBar-update-v$Version.json"
+$manifest = [ordered]@{ tag_name = "v$Version"; assets = @($assets) } | ConvertTo-Json -Depth 4
+[IO.File]::WriteAllText($manifestPath, $manifest, [Text.UTF8Encoding]::new($false))
+Write-Host "  Upload both EXEs and $manifestPath to the matching GitHub release."

@@ -6,6 +6,11 @@ using System.Text.Json;
 
 namespace SvitloBar.Services;
 
+internal sealed class ReleaseLimitException(DateTimeOffset retryAt) : Exception("GitHub API rate limit reached.")
+{
+    public DateTimeOffset RetryAt { get; } = retryAt;
+}
+
 internal enum UpdateKind { Setup, Portable }
 
 internal sealed record ReleaseAsset(Version Version, UpdateKind Kind, long Size, string Sha256)
@@ -40,27 +45,82 @@ internal sealed class GitHubReleaseClient : IDisposable
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        Version? latest = null;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Head, ReleasesUrl + "/latest");
+            using var redirect = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead,
+                timeout.Token).ConfigureAwait(false);
+            if (redirect.StatusCode is HttpStatusCode.Found or HttpStatusCode.MovedPermanently
+                or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)
+            {
+                const string prefix = ReleasesUrl + "/tag/";
+                string? location = redirect.Headers.Location?.OriginalString;
+                if (location is null || !location.StartsWith(prefix, StringComparison.Ordinal))
+                    throw new InvalidDataException("Unexpected release redirect.");
+
+                latest = ParseTag(location[prefix.Length..]);
+                if (latest <= current) return null;
+
+                // Pin the manifest to the observed tag, even if another release is published mid-check.
+                var manifest = new Uri($"{ReleasesUrl}/download/v{latest}/SvitloBar-update-v{latest}.json");
+                using var file = await OpenDownloadAsync(manifest, timeout.Token).ConfigureAwait(false);
+                await file.Content.LoadIntoBufferAsync(64 * 1024, timeout.Token).ConfigureAwait(false);
+                using var json = JsonDocument.Parse(await file.Content.ReadAsByteArrayAsync(timeout.Token).ConfigureAwait(false));
+                var root = json.RootElement;
+                if (root.GetProperty("tag_name").GetString() != $"v{latest}")
+                    throw new InvalidDataException("Release manifest version mismatch.");
+
+                return ReadAsset(root, latest, kind, fromApi: false);
+            }
+        }
+        catch (HttpRequestException)
+        {
+            // Older releases lack a manifest. Use the REST metadata only if the public route fails.
+        }
+
         using var response = await _client.GetAsync(Latest, timeout.Token).ConfigureAwait(false);
+        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
+        {
+            var retry = response.Headers.RetryAfter;
+            if (retry?.Delta is { } delay) throw new ReleaseLimitException(DateTimeOffset.UtcNow + delay);
+            if (retry?.Date is { } date) throw new ReleaseLimitException(date);
+            if (response.Headers.TryGetValues("X-RateLimit-Reset", out var values) &&
+                response.Headers.TryGetValues("X-RateLimit-Remaining", out var remaining) &&
+                remaining.FirstOrDefault() == "0" && long.TryParse(values.FirstOrDefault(), out var seconds)
+                && seconds is > 0 and <= 253402300799)
+                throw new ReleaseLimitException(DateTimeOffset.FromUnixTimeSeconds(seconds));
+        }
         response.EnsureSuccessStatusCode();
         using var document = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(timeout.Token).ConfigureAwait(false));
         var release = document.RootElement;
-        string? tag = release.GetProperty("tag_name").GetString();
-        if (release.GetProperty("draft").GetBoolean() || release.GetProperty("prerelease").GetBoolean() ||
-            tag is not ['v', ..] || !Version.TryParse(tag.AsSpan(1), out var version) ||
-            version.Build < 0 || version.Revision != -1 || tag != $"v{version}")
+        var version = ParseTag(release.GetProperty("tag_name").GetString());
+        if (release.GetProperty("draft").GetBoolean() || release.GetProperty("prerelease").GetBoolean()
+            || (latest is not null && latest != version))
         {
             throw new InvalidDataException("Unexpected release tag or channel.");
         }
 
-        if (version <= current) return null;
+        return version <= current ? null : ReadAsset(release, version, kind, fromApi: true);
+    }
 
+    private static Version ParseTag(string? tag)
+    {
+        if (tag is not ['v', ..] || !Version.TryParse(tag.AsSpan(1), out var version) ||
+            version.Build < 0 || version.Revision != -1 || tag != $"v{version}")
+            throw new InvalidDataException("Invalid stable version.");
+        return version;
+    }
+
+    private static ReleaseAsset ReadAsset(JsonElement release, Version version, UpdateKind kind, bool fromApi)
+    {
         var asset = new ReleaseAsset(version, kind, 0, "");
         var entry = release.GetProperty("assets").EnumerateArray()
             .Single(a => a.GetProperty("name").GetString() == asset.FileName);
         long size = entry.GetProperty("size").GetInt64();
         string? digest = entry.GetProperty("digest").GetString();
-        if (entry.GetProperty("state").GetString() != "uploaded" ||
-            entry.GetProperty("browser_download_url").GetString() != asset.DownloadUri.AbsoluteUri ||
+        if ((fromApi && (entry.GetProperty("state").GetString() != "uploaded" ||
+            entry.GetProperty("browser_download_url").GetString() != asset.DownloadUri.AbsoluteUri)) ||
             size is <= 0 or > MaxAssetSize || digest is not { Length: 71 } ||
             !digest.StartsWith("sha256:", StringComparison.Ordinal) || !digest[7..].All(char.IsAsciiHexDigit))
         {

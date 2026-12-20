@@ -78,6 +78,8 @@ dotnet run --project SvitloBar\SvitloBar.csproj
 
 Starting with v1.0.1, SvitloBar checks [GitHub Releases](https://github.com/viktor-ishchyshyn/SvitloBar/releases/latest) one minute after startup and daily while running. You can disable this or check manually in **Settings → Updates**. The flyout shows a link when a newer stable version is available. Users of v1.0.0 need to install a newer release manually once.
 
+From v1.0.2, SvitloBar reads the public latest release redirect and fetches file sizes and checksums from the matching JSON release asset. The REST API is a fallback. If v1.0.1 hits a GitHub rate limit, retry later or update manually.
+
 Choose **Download update** and confirm the restart after verification. SvitloBar checks the exact asset name, size and GitHub SHA-256 digest over HTTPS. This relies on the repository and GitHub account remaining secure. It does not independently authenticate a publisher signature.
 
 - Installed copies use the per-user installer and restart on success.
@@ -92,11 +94,12 @@ To run all unit tests, publish the standalone `win-x64` single-file executable, 
 .\scripts\build-release.ps1
 ```
 
-To distribute a new version, set `Version` in `SvitloBar/SvitloBar.csproj` to a higher `major.minor.patch` value and run the script. Create a GitHub release for the matching `vX.Y.Z` tag, attach both generated EXEs without renaming them, then publish it as the latest stable release. The script builds locally and never pushes tags or uploads binaries.
+To distribute a new version, set `Version` in `SvitloBar/SvitloBar.csproj` to a higher `major.minor.patch` value and run the script. Create a GitHub release for the matching `vX.Y.Z` tag, attach both EXEs and `SvitloBar-update-vX.Y.Z.json` without renaming them, then publish it as the latest stable release. The script builds locally and never pushes tags or uploads binaries.
 
-Both release artifacts are written to `release/`:
-- `release\SvitloBar-Setup-v1.0.1.exe` — Inno Setup 6 per-user installer (Ukrainian & English)
-- `release\SvitloBar-Portable-v1.0.1.exe` — self-contained single-file portable executable
+The script writes three files to `release/`
+- `release\SvitloBar-update-v1.0.2.json` — EXE sizes and SHA-256 digests
+- `release\SvitloBar-Setup-v1.0.2.exe` — Inno Setup 6 per-user installer (Ukrainian & English)
+- `release\SvitloBar-Portable-v1.0.2.exe` — self-contained single-file portable executable
 
 To build only the raw single-file executable without Inno Setup:
 

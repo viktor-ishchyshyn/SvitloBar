@@ -14,7 +14,7 @@
     <RootNamespace>SvitloBar</RootNamespace>
     <AssemblyName>SvitloBar</AssemblyName>
     <ApplicationIcon>Resources\Icons\SvitloBar.ico</ApplicationIcon>
-    <Version>1.0.1</Version>
+    <Version>1.0.2</Version>
     <Product>SvitloBar</Product>
     <Description>Windows 11 power outage schedule monitor for Ukrainian regions.</Description>
   </PropertyGroup>
