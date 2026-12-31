@@ -1,8 +1,14 @@
 # SvitloBar
 
-**English** | [Українська](README.uk.md)
+[![CI](https://github.com/viktor-ishchyshyn/SvitloBar/actions/workflows/ci.yml/badge.svg)](https://github.com/viktor-ishchyshyn/SvitloBar/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/viktor-ishchyshyn/SvitloBar?label=release)](https://github.com/viktor-ishchyshyn/SvitloBar/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](https://dotnet.microsoft.com/)
+[![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4)](https://www.microsoft.com/windows)
 
-**SvitloBar** is a lightweight, native Windows 11 desktop utility built with **.NET 10** and **WPF** that tracks power outage schedules across Ukrainian regions, displays real-time power status in the system tray or directly on the Windows 11 taskbar, and opens a modern Fluent Acrylic flyout with interactive 24-hour timelines.
+**English** | [Українська](README.uk.md) | [Changelog](CHANGELOG.md)
+
+**SvitloBar** is a lightweight, native Windows 10/11 desktop utility built with **.NET 10** and **WPF** that tracks power outage schedules across Ukrainian regions, displays real-time power status in the system tray or directly on the Windows 11 taskbar, and opens a modern Fluent Acrylic flyout with interactive 24-hour timelines.
 
 ---
 
@@ -40,12 +46,15 @@
 
 ## Requirements
 
-- **OS:** Windows 11 (x64) — also works on Windows 10 2004+ (build `19041+`) in System Tray mode with an automatic translucent fallback surface.
+- **OS:** Windows 10 2004+ (build `19041+`, x64) or Windows 11 (x64). Native Acrylic backdrop, rounded corners, and the experimental Taskbar Widget require Windows 11; Windows 10 uses System Tray mode with an automatic translucent fallback surface.
 - **Runtime:** None required for the Installer or Portable release (self-contained). Building from source requires the **.NET 10 SDK**.
 
 ---
 
 ## Installation & Running
+
+> [!NOTE]
+> **Windows SmartScreen:** Prebuilt releases are not signed with a paid EV code-signing certificate, so Windows Defender SmartScreen may show a *"Windows protected your PC"* warning on first launch. Click **More info → Run anyway** to proceed. Every release includes SHA-256 checksums (`SvitloBar-update-vX.Y.Z.json` and GitHub release asset digests), or you can build directly from source below.
 
 ### Option 1: Windows Installer — Recommended ([GitHub Releases](https://github.com/viktor-ishchyshyn/SvitloBar/releases/latest))
 1. Download `SvitloBar-Setup-vX.Y.Z.exe` from the latest GitHub Release.
@@ -76,15 +85,13 @@ dotnet run --project SvitloBar\SvitloBar.csproj
 
 ## Updates
 
-Starting with v1.0.1, SvitloBar checks [GitHub Releases](https://github.com/viktor-ishchyshyn/SvitloBar/releases/latest) one minute after startup and daily while running. You can disable this or check manually in **Settings → Updates**. The flyout shows a link when a newer stable version is available. Users of v1.0.0 need to install a newer release manually once.
+SvitloBar checks [GitHub Releases](https://github.com/viktor-ishchyshyn/SvitloBar/releases/latest) one minute after startup and daily while running. You can disable automatic checks or check manually in **Settings → Updates**. When a newer stable release is available, a link appears in the flyout (see [CHANGELOG.md](CHANGELOG.md) for version history).
 
-From v1.0.2, SvitloBar reads the public latest release redirect and fetches file sizes and checksums from the matching JSON release asset. The REST API is a fallback. If v1.0.1 hits a GitHub rate limit, retry later or update manually.
-
-Choose **Download update** and confirm the restart after verification. SvitloBar checks the exact asset name, size and GitHub SHA-256 digest over HTTPS. This relies on the repository and GitHub account remaining secure. It does not independently authenticate a publisher signature.
+Update checks read the public latest-release redirect and fetch file sizes and SHA-256 checksums from the matching JSON release asset, with the GitHub REST API as a fallback. Choose **Download update** and confirm the restart after verification. SvitloBar checks the exact asset name, size, and SHA-256 digest over HTTPS (this relies on the repository and GitHub account remaining secure and does not independently authenticate a publisher signature).
 
 - Installed copies use the per-user installer and restart on success.
 - Portable copies keep the same filename and save the previous version in `.svitlobar-updates` next to the executable. The folder must be writable and support Windows Internet-zone metadata. If Windows blocks the launch, SvitloBar attempts to restore the original file.
-- If a download fails or you run a development build, use **GitHub Releases** to update manually.
+- If a download fails, you are upgrading from `v1.0.0`, or you run a development build, download the latest release manually from **GitHub Releases**.
 
 ## Building Release Artifacts (Portable + Installer)
 
